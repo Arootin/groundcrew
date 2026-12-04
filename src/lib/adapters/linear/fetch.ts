@@ -75,6 +75,8 @@ export interface Issue {
   hasMoreBlockers: boolean;
   /** Linear `Issue.url` — direct web link to the task. */
   url: string;
+  /** Linear `Issue.branchName` — the git branch Linear suggests; omitted when blank. */
+  branchName?: string;
   /** Linear priority: 1=Urgent, 2=High, 3=Medium, 4=Low, 0=No priority. */
   priority: number;
   worktreePreparation?: WorktreePreparation;
@@ -178,6 +180,7 @@ interface IssueNode {
   description?: string;
   updatedAt: string;
   url: string;
+  branchName?: string | null;
   priority: number;
   state?: { id: string; name: string; type: string };
   team?: { id: string; key: string };
@@ -229,6 +232,7 @@ async function fetchBoard(client: LinearClient, config: ResolvedConfig): Promise
             description
             updatedAt
             url
+            branchName
             priority
             state { id name type }
             team { id key }
@@ -343,6 +347,7 @@ function buildLinearIssue(input: {
   agent: string | undefined;
   teamId: string;
   url: string;
+  branchName: string | undefined;
   priority: number;
   worktreePreparation: WorktreePreparation | undefined;
   stacking: StackingPreference | undefined;
@@ -366,11 +371,18 @@ function buildLinearIssue(input: {
     priority: input.priority,
     blockers: blockersFromRelations(input.inverseRelations?.nodes ?? []),
     hasMoreBlockers: input.inverseRelations?.pageInfo.hasNextPage ?? false,
+    ...(input.branchName === undefined ? {} : { branchName: input.branchName }),
     ...(input.worktreePreparation === undefined
       ? {}
       : { worktreePreparation: input.worktreePreparation }),
     ...(input.stacking === undefined ? {} : { stacking: input.stacking }),
   };
+}
+
+/** Linear returns an empty or null `branchName` for some issues; treat those as absent. */
+function nonBlankBranchName(value: string | null | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed === undefined || trimmed.length === 0 ? undefined : trimmed;
 }
 
 function issueFromNode(node: IssueNode, config: ResolvedConfig): Issue {
@@ -407,6 +419,7 @@ function issueFromNode(node: IssueNode, config: ResolvedConfig): Issue {
     agent,
     teamId: node.team?.id ?? "",
     url: node.url,
+    branchName: nonBlankBranchName(node.branchName),
     priority: node.priority,
     worktreePreparation: resolveWorktreePreparation({ labels: node.labels.nodes }),
     stacking: resolveStackingPreference({ labels: node.labels.nodes }),
@@ -429,6 +442,7 @@ interface ResolvedIssue {
   blockers: Blocker[];
   hasMoreBlockers: boolean;
   url: string;
+  branchName?: string;
   priority: number;
   worktreePreparation?: WorktreePreparation;
   stacking?: StackingPreference;
@@ -460,6 +474,8 @@ export interface RawLinearIssue {
   hasChildren: boolean;
   /** Linear `Issue.url` — direct web link to the task. */
   url: string;
+  /** Linear `Issue.branchName` — the git branch Linear suggests; omitted when blank. */
+  branchName?: string;
   /** Linear priority: 1=Urgent, 2=High, 3=Medium, 4=Low, 0=No priority. */
   priority: number;
 }
@@ -528,6 +544,7 @@ export async function fetchRawLinearIssue(arguments_: {
         description
         updatedAt
         url
+        branchName
         priority
         team { id }
         state { id name type }
@@ -559,6 +576,7 @@ export async function fetchRawLinearIssue(arguments_: {
       description?: string | null;
       updatedAt: string;
       url: string;
+      branchName?: string | null;
       priority: number;
       team?: { id: string } | null;
       state?: { id: string; name: string; type: string } | null;
@@ -574,6 +592,7 @@ export async function fetchRawLinearIssue(arguments_: {
   if (issue === null) {
     throw new Error(`Task ${task.toUpperCase()} not found in Linear`);
   }
+  const branchName = nonBlankBranchName(issue.branchName);
   return {
     uuid: issue.id,
     title: issue.title,
@@ -593,6 +612,7 @@ export async function fetchRawLinearIssue(arguments_: {
     hasMoreBlockers: issue.inverseRelations?.pageInfo.hasNextPage ?? false,
     hasChildren: (issue.children?.nodes.length ?? 0) > 0,
     url: issue.url,
+    ...(branchName === undefined ? {} : { branchName }),
     priority: issue.priority,
   };
 }
@@ -694,6 +714,7 @@ export async function fetchResolvedIssue(arguments_: {
     blockers: raw.blockers,
     hasMoreBlockers: raw.hasMoreBlockers,
     url: raw.url,
+    ...(raw.branchName === undefined ? {} : { branchName: raw.branchName }),
     priority: raw.priority,
     ...(worktreePreparation === undefined ? {} : { worktreePreparation }),
     ...(stacking === undefined ? {} : { stacking }),

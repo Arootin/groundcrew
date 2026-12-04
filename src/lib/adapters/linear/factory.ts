@@ -148,6 +148,7 @@ export function toCanonicalIssue(
       ? {}
       : { worktreePreparation: linearIssue.worktreePreparation }),
     ...(linearIssue.stacking === undefined ? {} : { stacking: linearIssue.stacking }),
+    ...(linearIssue.branchName === undefined ? {} : { branchName: linearIssue.branchName }),
     sourceRef,
   };
 }
@@ -233,6 +234,7 @@ export function createLinearTaskSource(
         ? {}
         : { worktreePreparation: resolved.worktreePreparation }),
       ...(resolved.stacking === undefined ? {} : { stacking: resolved.stacking }),
+      ...(resolved.branchName === undefined ? {} : { branchName: resolved.branchName }),
       sourceRef,
     };
   }
