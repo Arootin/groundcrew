@@ -9,8 +9,8 @@
  *      groundcrew's. So `open` records the full session id Rex returns, and
  *      `list`/`close` act only on recorded ids, never on a label match.
  *   2. A session outlives its terminals: when the agent exits, its block
- *      disappears but the session stays. So the launch wrapper kills its own
- *      session when the agent exits, unless the user opted into keeping dead
+ *      disappears but the session stays. So the launch wrapper kills the
+ *      session it started in, by full id, when the agent exits, unless the user opted into keeping dead
  *      workspaces, in which case `list` reports a session whose agent block is
  *      gone as exited.
  *   3. Every rex command auto-starts a missing server. `list` and `close` pass
@@ -150,16 +150,24 @@ function shouldKeepDeadSessions(): boolean {
 
 /**
  * The agent command ends in `exec <agent>`, so it runs in a child shell: an
- * inline `exec` would replace the wrapper and skip the cleanup after it. Rex
- * sets `REX_BLOCK` to this terminal's block and accepts it as a session
- * target, so the kill closes exactly the session the wrapper runs in.
+ * inline `exec` would replace the wrapper and skip the cleanup after it.
+ *
+ * The kill target is the full session id read from `REX_BLOCK` before the
+ * agent starts. Killing by `REX_BLOCK` itself would resolve to whichever
+ * session holds the block at exit, and the user can move the agent's window
+ * into one of their own sessions with `rex window move --to`. The first
+ * `session_id` in `rex block inspect --json` is the containing session's.
+ * Outside Rex `REX_BLOCK` is unset and nothing is killed: `rex block inspect`
+ * without a block would pick the focused one.
  */
+const PIN_SESSION = String.raw`sid=; [ -n "$REX_BLOCK" ] && sid=$(rex block inspect "$REX_BLOCK" --json | sed -n 's/^ *"session_id": *"\(session:[^"]*\)".*/\1/p' | head -n 1)`;
+
 function agentWrapper(command: string): string {
   const runAgent = `sh -c ${shellSingleQuote(command)}`;
   if (shouldKeepDeadSessions()) {
     return runAgent;
   }
-  return `${runAgent}; [ -n "$REX_BLOCK" ] && rex session kill "$REX_BLOCK"`;
+  return `${PIN_SESSION}; ${runAgent}; [ -n "$sid" ] && rex session kill "$sid"`;
 }
 
 async function killStaleSession(name: string, signal?: AbortSignal): Promise<void> {
@@ -267,10 +275,10 @@ function isServerNotRunningError(error: unknown): boolean {
 }
 
 function isSessionNotFoundError(error: unknown, sessionId: string): boolean {
-  // rex 1.0.1: `session target "<id>" not found`. Scoped to our id so
-  // unrelated "not found" errors aren't swallowed.
-  const message = errorMessage(error);
-  return message.includes("not found") && message.includes(sessionId);
+  // rex 1.0.1 stderr, exit status 3. Matched whole: the failed command line
+  // in the message already contains our id, so any other "not found" would
+  // otherwise read as our session being gone.
+  return errorMessage(error).includes(`session target "${sessionId}" not found`);
 }
 
 // --- rex JSON output ----------------------------------------------------------

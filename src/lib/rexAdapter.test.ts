@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -39,9 +48,22 @@ const OTHER_SESSION_ID = "session:01a2417a-8770-7802-a707-2f7968833f87";
 const OTHER_BLOCK_ID = "block:01a2417a-8770-790c-bb17-ea6e4b141a19";
 const USER_SESSION_ID = "session:01a24151-3665-7343-b80a-f2876eea9245";
 
+// Shaped like commandRunner's normalizeCommandError output for rex 1.0.1.
 const NO_SERVER_ERROR = new Error(
-  "Command failed: rex\nStderr:\nError: no Rex server is running at /tmp/rex.sock, and autostart is disabled",
+  "Command failed: rex --autostart=false ls --json\nExit status: 1\nStderr:\nError: no Rex server is running at /tmp/rex.sock, and autostart is disabled",
 );
+
+function killFailure(stderr: string): Error {
+  return new Error(
+    `Command failed: rex --autostart=false session kill ${SESSION_ID}\nExit status: 3\nStderr:\n${stderr}`,
+  );
+}
+
+const SESSION_GONE_ERROR = killFailure(`Error: session target "${SESSION_ID}" not found`);
+
+// The kill target is pinned when the wrapper starts: the agent's window can
+// later move into another session, which $REX_BLOCK would then resolve to.
+const PIN_SESSION = String.raw`sid=; [ -n "$REX_BLOCK" ] && sid=$(rex block inspect "$REX_BLOCK" --json | sed -n 's/^ *"session_id": *"\(session:[^"]*\)".*/\1/p' | head -n 1)`;
 
 const spec = {
   name: "team-1",
@@ -67,6 +89,10 @@ function blocksJson(blockIds: readonly string[]): string {
   return JSON.stringify({
     blocks: blockIds.map((blockId) => ({ block_id: blockId })),
   });
+}
+
+function shellQuoteForTest(value: string): string {
+  return `'${value.replaceAll("'", String.raw`'\''`)}'`;
 }
 
 function subcommand(arguments_: readonly string[]): string {
@@ -166,7 +192,7 @@ describe("rex workspace adapter", () => {
           "--",
           "sh",
           "-c",
-          `sh -c 'exec claude'; [ -n "$REX_BLOCK" ] && rex session kill "$REX_BLOCK"`,
+          `${PIN_SESSION}; sh -c 'exec claude'; [ -n "$sid" ] && rex session kill "$sid"`,
         ],
       ]);
       expect(readRecord("team-1")).toStrictEqual({
@@ -174,6 +200,60 @@ describe("rex workspace adapter", () => {
         sessionId: SESSION_ID,
         blockId: BLOCK_ID,
       });
+    });
+
+    it("never kills by the agent's block, which may have moved into another session", async () => {
+      runMock.mockImplementation(route({ new: NEW_SESSION_OUTPUT }));
+
+      await rexAdapter.open(spec);
+
+      expect(callsTo("new")[0]?.at(-1)).not.toContain('rex session kill "$REX_BLOCK"');
+    });
+
+    it("kills the session the agent started in, read before the agent runs", async () => {
+      const binDir = path.join(work, "bin");
+      const killLog = path.join(work, "kills");
+      mkdirSync(binDir);
+      // Pretty-printed like rex 1.0.1, with a nested session_id after the top-level one.
+      writeFileSync(
+        path.join(binDir, "rex"),
+        [
+          "#!/bin/sh",
+          'if [ "$1 $2" = "block inspect" ]; then',
+          `  printf '{\\n  "session_id": "${SESSION_ID}",\\n  "block": {\\n    "block_id": "%s",\\n    "api": { "session_id": "${USER_SESSION_ID}" }\\n  }\\n}\\n' "$3"`,
+          'elif [ "$1 $2" = "session kill" ]; then',
+          `  echo "$3" >> ${shellQuoteForTest(killLog)}`,
+          "fi",
+        ].join("\n"),
+      );
+      chmodSync(path.join(binDir, "rex"), 0o755);
+      runMock.mockImplementation(route({ new: NEW_SESSION_OUTPUT }));
+
+      await rexAdapter.open({ ...spec, command: "true" });
+      const wrapper = callsTo("new")[0]?.at(-1) ?? "";
+      execFileSync("sh", ["-c", wrapper], {
+        env: { PATH: `${binDir}:/usr/bin:/bin`, REX_BLOCK: BLOCK_ID },
+      });
+
+      expect(readFileSync(killLog, "utf8")).toBe(`${SESSION_ID}\n`);
+    });
+
+    it("kills nothing when the wrapper runs outside Rex", async () => {
+      const binDir = path.join(work, "bin");
+      const killLog = path.join(work, "kills");
+      mkdirSync(binDir);
+      writeFileSync(
+        path.join(binDir, "rex"),
+        `#!/bin/sh\necho "$*" >> ${shellQuoteForTest(killLog)}\n`,
+      );
+      chmodSync(path.join(binDir, "rex"), 0o755);
+      runMock.mockImplementation(route({ new: NEW_SESSION_OUTPUT }));
+
+      await rexAdapter.open({ ...spec, command: "true" });
+      const wrapper = callsTo("new")[0]?.at(-1) ?? "";
+      execFileSync("sh", ["-c", `${wrapper}; true`], { env: { PATH: `${binDir}:/usr/bin:/bin` } });
+
+      expect(existsSync(killLog)).toBe(false);
     });
 
     it("leaves the session open after the agent exits when GROUNDCREW_KEEP_DEAD_WINDOWS is 1", async () => {
@@ -540,7 +620,7 @@ describe("rex workspace adapter", () => {
       runMock.mockImplementation(
         route({
           ls: sessionsJson([{ id: SESSION_ID, label: "team-1" }]),
-          "session kill": new Error(`Error: session target "${SESSION_ID}" not found`),
+          "session kill": SESSION_GONE_ERROR,
         }),
       );
 
@@ -565,6 +645,20 @@ describe("rex workspace adapter", () => {
         kind: "unavailable",
         error: NO_SERVER_ERROR,
       });
+      expect(existsSync(recordPath("team-1"))).toBe(true);
+    });
+
+    it("rethrows a different not-found kill error and keeps the record", async () => {
+      writeRecord("team-1");
+      const error = killFailure(`Error: client target "laptop" not found`);
+      runMock.mockImplementation(
+        route({
+          ls: sessionsJson([{ id: SESSION_ID, label: "team-1" }]),
+          "session kill": error,
+        }),
+      );
+
+      await expect(rexAdapter.close("team-1")).rejects.toBe(error);
       expect(existsSync(recordPath("team-1"))).toBe(true);
     });
 
@@ -596,7 +690,7 @@ describe("rex workspace adapter", () => {
           return sessionsJson([{ id: SESSION_ID, label: "team-1" }]);
         }
         signal.abort();
-        throw new Error(`session target "${SESSION_ID}" not found`);
+        throw SESSION_GONE_ERROR;
       });
 
       await expect(rexAdapter.close("team-1", signal.signal)).rejects.toThrow("not found");

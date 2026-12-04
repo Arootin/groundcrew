@@ -98,8 +98,9 @@ deleted. `open` lets Rex auto-start the server.
    session first (a stale copy of our own), then forget the record. Never kill by label.
 2. `rex new <spec.name> -c <spec.cwd> --json -- sh -c <wrapper>`, where the wrapper runs
    `spec.command` in a child shell (not `exec`), then:
-   - without `GROUNDCREW_KEEP_DEAD_WINDOWS=1`: `rex session kill "$REX_BLOCK"`, so the session
-     closes itself when the agent exits (mirrors tmux `remain-on-exit off`);
+   - without `GROUNDCREW_KEEP_DEAD_WINDOWS=1`: `rex session kill "$sid"`, where `$sid` is the
+     full session ID read from `REX_BLOCK` before the agent starts, so the session closes itself
+     when the agent exits (mirrors tmux `remain-on-exit off`);
    - with it: nothing, so the session lingers as an exited workspace.
 3. Parse the session ID and agent block ID; persist them. If parsing fails after the session was
    created, surface an error saying the session exists but is untracked.
@@ -169,11 +170,24 @@ deleted. `open` lets Rex auto-start the server.
   `Error: no Rex server is running at <socket>, and autostart is disabled` (prefixed with
   `REX_SERVER: ` when the socket comes from that variable); matched case-insensitively on
   `no rex server is running`. Unknown session for `rex session kill` (exit 3):
-  `Error: session target "<id>" not found`; matched on `not found` plus our full session id.
-- **Quoting.** The wrapper is `sh -c <shellSingleQuote(spec.command)>`, then, without the
-  keep-dead opt-in, `; [ -n "$REX_BLOCK" ] && rex session kill "$REX_BLOCK"`. The guard keeps a
-  missing `REX_BLOCK` from becoming `rex session kill ""`. Verified: inside the new terminal
-  `REX_BLOCK` is that terminal's own block (not the caller's), and the self-kill closes the session.
+  `Error: session target "<id>" not found`; matched on that whole string with our full session
+  id. A looser `not found` plus id match would catch every kill failure, because the failed
+  command line in the error message already contains the id.
+- **Quoting.** Without the keep-dead opt-in the wrapper is
+  `sid=; [ -n "$REX_BLOCK" ] && sid=$(rex block inspect "$REX_BLOCK" --json | sed -n
+  's/^ *"session_id": *"\(session:[^"]*\)".*/\1/p' | head -n 1); sh -c
+  <shellSingleQuote(spec.command)>; [ -n "$sid" ] && rex session kill "$sid"`; with it, only the
+  `sh -c` part. The kill target is pinned before the agent starts because Rex 1.0.1 lets
+  `rex window move --to` move the agent's window into another session: killing by `REX_BLOCK` at
+  exit would then close that session, which may be the user's own. The first `session_id` in
+  `rex block inspect --json` is the containing session's. Without `REX_BLOCK` nothing is
+  inspected (`rex block inspect` with no block picks the focused one) and nothing is killed.
+  Verified: inside the new terminal `REX_BLOCK` is that terminal's own block (not the caller's),
+  the pinned kill closes the session, and after moving the agent's window into another probe
+  session the agent's exit left that session running.
+- **Moved windows (known gap).** With the keep-dead opt-in, `list` checks the agent block in our
+  session only, so an agent whose window the user moved elsewhere reads as `exited`. Accepted:
+  moving the window hands it to the user.
 - **`open` with a stored record** lists sessions first (auto-start allowed). If that listing
   fails, `open` throws instead of creating a second session, so the earlier one is never orphaned
   by an overwritten record.
