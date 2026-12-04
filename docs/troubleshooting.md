@@ -81,6 +81,14 @@ Set `workspaceKind: "zellij"` to run agents as tabs in a shared `groundcrew` zel
 
 ![A groundcrew agent running in a zellij tab](../static/zellij.png)
 
+## Rex Backend
+
+Set `workspaceKind: "rex"` to run each task in its own [Rex](https://www.superlogical.com/rex) session, labelled with the task id, so tasks show and switch in Rex's session list. `auto` never picks Rex. Stopping a task closes its whole session, including any panes or tabs you added to it. When an agent exits on its own the session closes too, unless `GROUNDCREW_KEEP_DEAD_WINDOWS=1` is set; then the session stays and `crew status` reports it as `exited`.
+
+groundcrew only touches sessions it created: it records each session's ID under `${XDG_STATE_HOME:-~/.local/state}/groundcrew/rex-sessions/` and never acts on a label match, so renaming a session in Rex is safe and your own sessions are never listed or closed. If that record is lost, close the session in Rex by hand. When the Rex server is not running, `crew status` reports workspaces as unknown rather than gone, and `crew stop` leaves records in place.
+
+The agent's terminal starts with Rex's login-shell environment, not the environment of the shell that ran `crew`. Put anything the agent needs on PATH in your login shell profile.
+
 ## Agent CLI Must Accept A Positional Prompt
 
 The handoff is `<your cmd> "<prompt>"`. `claude`, `codex`, `cursor-agent`, and `pi` all support this.
