@@ -25,7 +25,11 @@ import {
 import { resolveDefaultBranch } from "./defaultBranch.ts";
 import { assertPlainTaskId, isPlainTaskId } from "./taskId.ts";
 import { debug, errorMessage, isVerbose, signalProperty } from "./util.ts";
-import { hasAdoptedBranch, isReferencedAsStackParent } from "./worktreeRunState.ts";
+import {
+  hasAdoptedBranch,
+  isReferencedAsStackParent,
+  recordedBranchName,
+} from "./worktreeRunState.ts";
 import { type WorkspaceProbe, workspaces } from "./workspaces.ts";
 
 const WORKTREE_LIST_PREFIX = "worktree ";
@@ -74,7 +78,11 @@ export interface WorktreeEntry {
   repository: string;
   /** Source task id, lowercased — e.g. "team-220" or "gc-20260608-001". */
   task: string;
-  /** Slash-free `<prefix>-<task>`, except when `adoptedBranch` is true. */
+  /**
+   * Slash-free `<prefix>-<task>` by default. Differs when `adoptedBranch` is
+   * true or the branch was named from the task source
+   * (`git.useTaskSourceBranchName`); run state records the real name.
+   */
   branchName: string;
   dir: string;
   kind: WorktreeKind;
@@ -98,6 +106,12 @@ export interface WorktreeSpec {
    * row the same call is about to stamp with `baseBranch`.
    */
   recordedBaseBranch?: string;
+  /**
+   * Branch name the task source suggests (Linear's issue `branchName`). Used
+   * instead of `<prefix>-<task>` only when `git.useTaskSourceBranchName` is on
+   * and git accepts it as a branch name.
+   */
+  sourceBranchName?: string;
 }
 
 export interface WorktreeOpenSpec {
@@ -122,6 +136,55 @@ function branchPrefix(config: ResolvedConfig): string {
 
 function branchNameForTask(config: ResolvedConfig, task: string): string {
   return `${branchPrefix(config)}-${task}`;
+}
+
+/**
+ * True when git accepts `name` verbatim as a branch name. `check-ref-format
+ * --branch` also expands shorthands like `@{-1}`, so a rewritten result is a
+ * rejection too.
+ */
+async function isValidBranchName(name: string, signal?: AbortSignal): Promise<boolean> {
+  try {
+    const output = await runCommandAsync(
+      "git",
+      ["check-ref-format", "--branch", name],
+      signalProperty(signal),
+    );
+    return output.trim() === name;
+  } catch (error) {
+    if (signal?.aborted === true) {
+      throw error;
+    }
+    return false;
+  }
+}
+
+/**
+ * The branch a new worktree for `task` gets: the task source's branch name
+ * when `git.useTaskSourceBranchName` is on and git accepts it, otherwise
+ * `<prefix>-<task>`.
+ */
+async function resolveBranchName(
+  config: ResolvedConfig,
+  arguments_: { task: string; sourceBranchName?: string | undefined },
+  signal?: AbortSignal,
+): Promise<string> {
+  const generated = branchNameForTask(config, arguments_.task);
+  if (config.git.useTaskSourceBranchName !== true) {
+    return generated;
+  }
+  const sourceBranchName = arguments_.sourceBranchName?.trim() ?? "";
+  if (sourceBranchName.length === 0) {
+    debug(`${arguments_.task}: task source has no branch name; using ${generated}.`);
+    return generated;
+  }
+  if (!(await isValidBranchName(sourceBranchName, signal))) {
+    debug(
+      `${arguments_.task}: task source branch name ${JSON.stringify(sourceBranchName)} is not a valid git branch name; using ${generated}.`,
+    );
+    return generated;
+  }
+  return sourceBranchName;
 }
 
 /** Pure path resolution for a known repository's clone dir; no existence check. */
@@ -224,7 +287,6 @@ async function runLongShellCommand(
 interface BasePaths {
   repoDir: string;
   task: string;
-  branchName: string;
   hostWorktreeDir: string;
   hostWorktreeName: string;
 }
@@ -248,7 +310,6 @@ function basePaths(config: ResolvedConfig, repository: string, task: string): Ba
   return {
     repoDir,
     task,
-    branchName: branchNameForTask(config, task),
     hostWorktreeDir,
     hostWorktreeName,
   };
@@ -349,7 +410,10 @@ async function createWorktree(
   spec: WorktreeSpec,
   signal?: AbortSignal,
 ): Promise<WorktreeEntry> {
-  const base = basePaths(config, spec.repository, spec.task);
+  const base = {
+    ...basePaths(config, spec.repository, spec.task),
+    branchName: await resolveBranchName(config, spec, signal),
+  };
   const recipe = recipeFor(config, spec.repository);
   if (spec.baseBranch !== undefined && recipe.provision !== undefined) {
     throw new Error(
@@ -357,7 +421,7 @@ async function createWorktree(
     );
   }
   if (recipe.provision === undefined) {
-    // A prior run can leave the `<prefix>-<task>` branch behind after its
+    // A prior run can leave the task's branch behind after its
     // worktree directory is gone — teardown deletes the branch only
     // best-effort, and operators sometimes remove the directory by hand.
     // Attaching the surviving branch reuses its work instead of crashing on
@@ -551,11 +615,16 @@ function listWorktrees(config: ResolvedConfig): WorktreeEntry[] {
       if (parsed === undefined) {
         continue;
       }
+      const dir = path.resolve(parentDir, entry.name);
       entries.push({
         repository: parsed.repository,
         task: parsed.task,
-        branchName: branchNameForTask(config, parsed.task),
-        dir: path.resolve(parentDir, entry.name),
+        // Run state holds the real branch when it isn't `<prefix>-<task>`, so
+        // teardown deletes the branch the worktree actually has.
+        branchName:
+          recordedBranchName({ config, entry: { ...parsed, dir } }) ??
+          branchNameForTask(config, parsed.task),
+        dir,
         kind: "host",
       });
     }
@@ -946,13 +1015,19 @@ export interface PredictedWorktreeEntry {
 
 // Deterministic preview of where worktree create() would land. Lets callers
 // record run state (e.g. "provisioning") before the worktree exists on disk,
-// without duplicating the path-derivation rules in basePaths().
-function predictedEntry(
+// without duplicating the path- and branch-derivation rules create() uses.
+async function predictedEntry(
   config: ResolvedConfig,
   repository: string,
   task: string,
-): PredictedWorktreeEntry {
-  const { branchName, hostWorktreeDir } = basePaths(config, repository, task);
+  options: { sourceBranchName?: string; signal?: AbortSignal } = {},
+): Promise<PredictedWorktreeEntry> {
+  const { hostWorktreeDir } = basePaths(config, repository, task);
+  const branchName = await resolveBranchName(
+    config,
+    { task, sourceBranchName: options.sourceBranchName },
+    options.signal,
+  );
   return { branchName, worktreeDir: hostWorktreeDir };
 }
 

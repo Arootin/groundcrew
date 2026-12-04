@@ -312,6 +312,14 @@ export interface Config {
      * `groundcrew-no-stack` Linear label.
      */
     stacking?: boolean;
+    /**
+     * When true, a task's worktree branch uses the git branch name its task
+     * source attaches to it (Linear's issue `branchName`, e.g.
+     * `alice/eng-123-fix-login`) instead of `<branchPrefix>-<task>`. Tasks
+     * without a usable source branch name keep the generated name. Only a
+     * literal `true` opts in; defaults to false.
+     */
+    useTaskSourceBranchName?: boolean;
   };
   workspace: {
     projectDir: string;
@@ -477,6 +485,8 @@ export interface ResolvedConfig {
     defaultBranch: string;
     branchPrefix?: string;
     stacking?: boolean;
+    /** Present (and true) only when the user set `git.useTaskSourceBranchName: true`. */
+    useTaskSourceBranchName?: true;
   };
   workspace: {
     projectDir: string;
@@ -1567,14 +1577,16 @@ function applyDefaults(user: Config, configDir: string): ResolvedConfig {
 
   const sources = normalizeSources((user as { sources?: unknown }).sources);
   const branchPrefix = normalizeBranchPrefix(user.git?.branchPrefix);
+  const { useTaskSourceBranchName, ...userGit } = user.git ?? {};
   return {
     sources,
     // Only carry the key when set so `git.branchPrefix` stays truly optional
     // under exactOptionalPropertyTypes.
     git: {
       ...DEFAULT_GIT,
-      ...user.git,
+      ...userGit,
       ...(branchPrefix === undefined ? {} : { branchPrefix }),
+      ...(useTaskSourceBranchName === true ? { useTaskSourceBranchName: true } : {}),
     },
     workspace: normalizeWorkspace(user.workspace),
     defaults: normalizeDefaults((user as { defaults?: unknown }).defaults),

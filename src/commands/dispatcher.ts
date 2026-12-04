@@ -158,6 +158,7 @@ export function createDispatcher(deps: DispatcherDeps): Dispatcher {
             : { worktreePreparation: issue.worktreePreparation }),
           ...(baseBranch === undefined ? {} : { baseBranch }),
           ...(parentTask === undefined ? {} : { parentTask }),
+          ...(issue.branchName === undefined ? {} : { sourceBranchName: issue.branchName }),
           details: {
             title: issue.title,
             description: issue.description,

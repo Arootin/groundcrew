@@ -158,6 +158,11 @@ export default {
   // `groundcrew-no-stack` Linear label.
   // git: { stacking: true },
   //
+  // Name each task's worktree branch after the branch Linear suggests for the
+  // issue (e.g. "alice/eng-123-fix-login") instead of `<branchPrefix>-<task>`.
+  // Off by default. Tasks without a valid suggested name keep the generated one.
+  // git: { useTaskSourceBranchName: true },
+  //
   // orchestrator: {
   //   maximumInProgress: 4,
   //   pollIntervalMilliseconds: 120_000,

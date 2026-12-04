@@ -391,7 +391,7 @@ describe(setupWorkspace, () => {
     detectHostMock.mockResolvedValue(host());
     createMock.mockImplementation(async () => hostEntry());
     findByTaskMock.mockReturnValue([]);
-    predictedEntryMock.mockReturnValue({
+    predictedEntryMock.mockResolvedValue({
       branchName: "dev-team-1",
       worktreeDir: "/work/repo-a-team-1",
     });
@@ -2040,7 +2040,7 @@ describe(setupWorkspaceCli, () => {
     detectHostMock.mockResolvedValue(host());
     createMock.mockImplementation(async () => hostEntry());
     findByTaskMock.mockReturnValue([]);
-    predictedEntryMock.mockReturnValue({
+    predictedEntryMock.mockResolvedValue({
       branchName: "dev-team-1",
       worktreeDir: "/work/repo-a-team-1",
     });
