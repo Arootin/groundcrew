@@ -187,6 +187,90 @@ async function resolveBranchName(
   return sourceBranchName;
 }
 
+/**
+ * True when `branch` is a head on `remote`. Resolves undefined when the probe
+ * fails for any reason but an abort (network, auth), so callers can decide
+ * what "unknown" means for them.
+ */
+async function remoteBranchExists(
+  arguments_: { repoDir: string; remote: string; branch: string },
+  signal?: AbortSignal,
+): Promise<boolean | undefined> {
+  try {
+    const output = await runCommandAsync(
+      "git",
+      [
+        "-C",
+        arguments_.repoDir,
+        "ls-remote",
+        "--heads",
+        arguments_.remote,
+        `refs/heads/${arguments_.branch}`,
+      ],
+      signalProperty(signal),
+    );
+    return output.trim().length > 0;
+  } catch (error) {
+    if (signal?.aborted === true) {
+      throw error;
+    }
+    debug(
+      `Could not check ${arguments_.remote} for branch ${arguments_.branch}: ${errorMessage(error)}`,
+    );
+    return undefined;
+  }
+}
+
+interface CreateBranchChoice {
+  branchName: string;
+  existsLocally: boolean;
+  /** True when the branch was not groundcrew's to begin with; teardown keeps it. */
+  adoptedBranch: boolean;
+}
+
+/**
+ * Picks the branch a fresh (non-provisioned) worktree uses. A task-source
+ * name (Linear's suggested branch) is one people also create by hand, so:
+ * an existing local branch of that name is attached but marked adopted, so
+ * teardown never force-deletes someone's work; a name already on the remote
+ * (or one the remote probe cannot rule out) falls back to `<prefix>-<task>`
+ * rather than cutting a same-named branch that would collide on push and
+ * pick up another person's PR.
+ */
+async function chooseCreateBranch(
+  config: ResolvedConfig,
+  arguments_: { repoDir: string; task: string; resolvedBranchName: string },
+  signal?: AbortSignal,
+): Promise<CreateBranchChoice> {
+  const { repoDir, task, resolvedBranchName } = arguments_;
+  const generated = branchNameForTask(config, task);
+  if (resolvedBranchName === generated) {
+    return {
+      branchName: generated,
+      existsLocally: await localBranchExists(repoDir, generated, signal),
+      adoptedBranch: false,
+    };
+  }
+  if (await localBranchExists(repoDir, resolvedBranchName, signal)) {
+    return { branchName: resolvedBranchName, existsLocally: true, adoptedBranch: true };
+  }
+  const onRemote = await remoteBranchExists(
+    { repoDir, remote: config.git.remote, branch: resolvedBranchName },
+    signal,
+  );
+  if (onRemote === false) {
+    return { branchName: resolvedBranchName, existsLocally: false, adoptedBranch: false };
+  }
+  debug(
+    `${task}: task source branch ${resolvedBranchName} ${onRemote === true ? "already exists" : "may exist"} on ${config.git.remote}; using ${generated}.`,
+  );
+  return {
+    branchName: generated,
+    existsLocally: await localBranchExists(repoDir, generated, signal),
+    adoptedBranch: false,
+  };
+}
+
 /** Pure path resolution for a known repository's clone dir; no existence check. */
 export function resolveRepoDir(config: ResolvedConfig, repository: string): string {
   return path.resolve(repositoryBaseDir(config, repository), repository);
@@ -410,23 +494,30 @@ async function createWorktree(
   spec: WorktreeSpec,
   signal?: AbortSignal,
 ): Promise<WorktreeEntry> {
-  const base = {
-    ...basePaths(config, spec.repository, spec.task),
-    branchName: await resolveBranchName(config, spec, signal),
-  };
+  const paths = basePaths(config, spec.repository, spec.task);
+  const resolvedBranchName = await resolveBranchName(config, spec, signal);
   const recipe = recipeFor(config, spec.repository);
   if (spec.baseBranch !== undefined && recipe.provision !== undefined) {
     throw new Error(
       `Stacked worktrees are not supported for provision/sparse-checkout repository "${spec.repository}".`,
     );
   }
+  let base = { ...paths, branchName: resolvedBranchName };
+  let adoptedBranch = false;
   if (recipe.provision === undefined) {
+    const choice = await chooseCreateBranch(
+      config,
+      { repoDir: paths.repoDir, task: spec.task, resolvedBranchName },
+      signal,
+    );
+    base = { ...paths, branchName: choice.branchName };
+    ({ adoptedBranch } = choice);
     // A prior run can leave the task's branch behind after its
     // worktree directory is gone — teardown deletes the branch only
     // best-effort, and operators sometimes remove the directory by hand.
     // Attaching the surviving branch reuses its work instead of crashing on
     // `git worktree add -b <existing branch>`.
-    if (await localBranchExists(base.repoDir, base.branchName, signal)) {
+    if (choice.existsLocally) {
       assertReattachableBaseBranch({
         task: spec.task,
         requestedBaseBranch: spec.baseBranch,
@@ -489,6 +580,7 @@ async function createWorktree(
     task: spec.task,
     branchName: base.branchName,
     dir: base.hostWorktreeDir,
+    ...(adoptedBranch ? { adoptedBranch: true } : {}),
   });
 }
 

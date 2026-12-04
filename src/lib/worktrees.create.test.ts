@@ -778,6 +778,109 @@ describe("create with git.useTaskSourceBranchName", () => {
       { stdio: "captured", timeoutMs: 0 },
     );
     expect(actual.branchName).toBe(sourceBranchName);
+    // Linear names are ones people create by hand, so teardown must keep it.
+    expect(actual.adoptedBranch).toBe(true);
+  });
+
+  it("keeps an attached source-named branch when its worktree is torn down", async () => {
+    mkdirSync(path.join(projectDir, "repo-a"));
+    runCommandMock.mockImplementation((_command, arguments_) => echoRefFormat(arguments_));
+    const entry = await create(optedInConfig(), {
+      repository: "repo-a",
+      task: "team-1",
+      sourceBranchName,
+    });
+    mkdirSync(entry.dir);
+    runCommandMock.mockClear();
+
+    await worktrees.remove(optedInConfig(), entry, { force: true });
+
+    expect(
+      runCommandMock.mock.calls.some(([, arguments_]) => hasArguments(arguments_, "branch", "-D")),
+    ).toBe(false);
+  });
+
+  it("marks a newly created source-named branch as groundcrew's own", async () => {
+    mkdirSync(path.join(projectDir, "repo-a"));
+    runCommandMock.mockImplementation((_command, arguments_) => echoValidRefs(arguments_));
+
+    const actual = await create(optedInConfig(), {
+      repository: "repo-a",
+      task: "team-1",
+      sourceBranchName,
+    });
+
+    expect(actual.adoptedBranch).toBeUndefined();
+    expect(runCommandMock).toHaveBeenCalledWith(
+      "git",
+      [
+        "-C",
+        path.join(projectDir, "repo-a"),
+        "ls-remote",
+        "--heads",
+        "origin",
+        `refs/heads/${sourceBranchName}`,
+      ],
+      {},
+    );
+  });
+
+  it("falls back to the generated name when the source branch already exists on the remote", async () => {
+    mkdirSync(path.join(projectDir, "repo-a"));
+    runCommandMock.mockImplementation((_command, arguments_) => {
+      if (hasArguments(arguments_, "ls-remote")) {
+        return `abc123\trefs/heads/${sourceBranchName}\n`;
+      }
+      return echoValidRefs(arguments_);
+    });
+
+    const actual = await create(optedInConfig(), {
+      repository: "repo-a",
+      task: "team-1",
+      sourceBranchName,
+    });
+
+    expect(worktreeAddBranch()).toBe("dev-team-1");
+    expect(actual.branchName).toBe("dev-team-1");
+    expect(actual.adoptedBranch).toBeUndefined();
+  });
+
+  it("falls back to the generated name when the remote branch probe fails", async () => {
+    mkdirSync(path.join(projectDir, "repo-a"));
+    runCommandMock.mockImplementation((_command, arguments_) => {
+      if (hasArguments(arguments_, "ls-remote")) {
+        throw new Error("fatal: could not read from remote repository");
+      }
+      return echoValidRefs(arguments_);
+    });
+
+    const actual = await create(optedInConfig(), {
+      repository: "repo-a",
+      task: "team-1",
+      sourceBranchName,
+    });
+
+    expect(actual.branchName).toBe("dev-team-1");
+  });
+
+  it("rethrows when the remote branch probe is aborted", async () => {
+    mkdirSync(path.join(projectDir, "repo-a"));
+    const controller = new AbortController();
+    runCommandMock.mockImplementation((_command, arguments_) => {
+      if (hasArguments(arguments_, "ls-remote")) {
+        controller.abort();
+        throw new Error("aborted");
+      }
+      return echoValidRefs(arguments_);
+    });
+
+    await expect(
+      create(
+        optedInConfig(),
+        { repository: "repo-a", task: "team-1", sourceBranchName },
+        controller.signal,
+      ),
+    ).rejects.toThrow("aborted");
   });
 
   it("predicts the source branch name for a task that has not been created yet", async () => {

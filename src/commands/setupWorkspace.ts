@@ -218,6 +218,7 @@ export async function setupWorkspace(
       state: "running",
       title: taskDetails.title,
       completionTaskId,
+      ...(created.adoptedBranch === true ? { adoptedBranch: true } : {}),
       ...(taskDetails.url === undefined ? {} : { url: taskDetails.url }),
       ...(options.baseBranch === undefined ? {} : { baseBranch: options.baseBranch }),
       ...(options.parentTask === undefined ? {} : { parentTask: options.parentTask }),
@@ -459,6 +460,7 @@ function recordRunStateBestEffort(arguments_: {
   detail?: string;
   url?: string;
   completionTaskId: string;
+  adoptedBranch?: true;
   baseBranch?: string;
   parentTask?: string;
   clearStackingFields?: boolean;
@@ -476,6 +478,9 @@ function recordRunStateBestEffort(arguments_: {
         state: arguments_.state,
         title: arguments_.title,
         completionTaskId: arguments_.completionTaskId,
+        ...(arguments_.adoptedBranch === undefined
+          ? {}
+          : { adoptedBranch: arguments_.adoptedBranch }),
         ...(arguments_.detail === undefined ? {} : { detail: arguments_.detail }),
         ...(arguments_.url === undefined ? {} : { url: arguments_.url }),
         ...(arguments_.baseBranch === undefined ? {} : { baseBranch: arguments_.baseBranch }),

@@ -244,6 +244,25 @@ describe("setupWorkspace task-source branch name", () => {
     ]);
   });
 
+  it("records an adopted source-named branch so teardown keeps it", async () => {
+    const config = makeConfig();
+    createMock.mockImplementation(async () => ({ ...hostEntry(), adoptedBranch: true }));
+
+    await setupWorkspace(config, {
+      task: "team-1",
+      repository: "repo-a",
+      agent: "claude",
+      sourceBranchName: SOURCE_BRANCH,
+      details: { title: "Test Title", description: "Body" },
+    });
+
+    expect(recordRunStateMock.mock.calls.at(-1)?.[0].state).toMatchObject({
+      state: "running",
+      branchName: SOURCE_BRANCH,
+      adoptedBranch: true,
+    });
+  });
+
   it("predicts the failed-launch branch from the source branch name", async () => {
     const config = makeConfig();
     createMock.mockRejectedValue(new Error("worktree add failed"));
