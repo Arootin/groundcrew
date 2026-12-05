@@ -40,7 +40,7 @@ describe(detectHostCapabilities, () => {
   });
 
   it("reports each supported host binary as present when all are on PATH", async () => {
-    mockWhich(["safehouse", "sbx", "cmux", "tmux", "zellij"]);
+    mockWhich(["safehouse", "sbx", "cmux", "tmux", "zellij", "rex"]);
 
     const actual = await detectHostCapabilities();
 
@@ -49,6 +49,7 @@ describe(detectHostCapabilities, () => {
     expect(actual.hasCmux).toBe(true);
     expect(actual.hasTmux).toBe(true);
     expect(actual.hasZellij).toBe(true);
+    expect(actual.hasRex).toBe(true);
   });
 
   it("reports every probed binary as missing when which throws", async () => {
@@ -61,6 +62,7 @@ describe(detectHostCapabilities, () => {
     expect(actual.hasCmux).toBe(false);
     expect(actual.hasTmux).toBe(false);
     expect(actual.hasZellij).toBe(false);
+    expect(actual.hasRex).toBe(false);
   });
 
   it("derives isMacOS, isLinux, and isSdxSupported from process.platform", async () => {

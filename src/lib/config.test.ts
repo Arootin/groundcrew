@@ -7,7 +7,7 @@ import {
   setEnvironmentVariable,
   snapshotEnvironmentVariables,
 } from "../testHelpers/env.ts";
-import type { Config, KnownRepository, ResolvedConfig } from "./config.ts";
+import type { Config, KnownRepository, ResolvedConfig, WorkspaceKindSetting } from "./config.ts";
 
 interface ConfigModule {
   loadConfig: () => Promise<Readonly<ResolvedConfig>>;
@@ -1304,19 +1304,19 @@ describe("loadConfig", () => {
     expect(actual.workspaceKind).toBe("auto");
   });
 
-  it("accepts a valid workspaceKind override", async () => {
-    const configPath = writeConfigFile(
-      temporary,
-      validConfigSource({
-        workspace: VALID_WORKSPACE(temporary),
-        workspaceKind: "tmux",
-      }),
-    );
-    setEnvironmentVariable("GROUNDCREW_CONFIG", configPath);
-    const { loadConfig } = await loadFreshConfig();
-    const actual = await loadConfig();
-    expect(actual.workspaceKind).toBe("tmux");
-  });
+  it.each<WorkspaceKindSetting>(["tmux", "rex"])(
+    "accepts a valid workspaceKind override (%s)",
+    async (kind) => {
+      const configPath = writeConfigFile(
+        temporary,
+        validConfigSource({ workspace: VALID_WORKSPACE(temporary), workspaceKind: kind }),
+      );
+      setEnvironmentVariable("GROUNDCREW_CONFIG", configPath);
+      const { loadConfig } = await loadFreshConfig();
+      const actual = await loadConfig();
+      expect(actual.workspaceKind).toBe(kind);
+    },
+  );
 
   it("rejects an unknown workspaceKind value", async () => {
     const configPath = writeConfigFile(

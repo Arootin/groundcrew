@@ -19,6 +19,8 @@ export interface HostCapabilities {
   hasTmux: boolean;
   /** True when the `zellij` binary is on PATH. */
   hasZellij: boolean;
+  /** True when the `rex` binary is on PATH. */
+  hasRex: boolean;
   /** True when the host platform is macOS. Safehouse is macOS-only. */
   isMacOS: boolean;
   /** True when the host platform is Linux. */
@@ -61,12 +63,13 @@ export async function which(cmd: string, signal?: AbortSignal): Promise<string |
 export async function detectHostCapabilities(signal?: AbortSignal): Promise<HostCapabilities> {
   const isMacOS = process.platform === "darwin";
   const isLinux = process.platform === "linux";
-  const [safehouse, sbx, cmux, tmux, zellij] = await Promise.all([
+  const [safehouse, sbx, cmux, tmux, zellij, rex] = await Promise.all([
     which("safehouse", signal),
     which("sbx", signal),
     which("cmux", signal),
     which("tmux", signal),
     which("zellij", signal),
+    which("rex", signal),
   ]);
   return {
     hasSafehouse: safehouse !== undefined,
@@ -74,6 +77,7 @@ export async function detectHostCapabilities(signal?: AbortSignal): Promise<Host
     hasCmux: cmux !== undefined,
     hasTmux: tmux !== undefined,
     hasZellij: zellij !== undefined,
+    hasRex: rex !== undefined,
     isMacOS,
     isLinux,
     isSafehouseSupported: isMacOS,
