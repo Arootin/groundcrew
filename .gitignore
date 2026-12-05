@@ -39,4 +39,3 @@ vitest.config.*.timestamp*
 docs/superpowers/
 static/logo-concept.html
 
-.rules/
