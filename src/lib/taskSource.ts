@@ -103,6 +103,15 @@ export interface Issue {
   branchName?: string;
 }
 
+/**
+ * Normalizes a source's suggested branch name: trims it, and treats an empty,
+ * blank, or null value as absent so callers fall back to the generated name.
+ */
+export function nonBlankBranchName(value: string | null | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed === undefined || trimmed.length === 0 ? undefined : trimmed;
+}
+
 export type Task = Issue;
 
 /** Narrowed form: an Issue confirmed to be groundcrew-eligible. */

@@ -12,6 +12,7 @@ import type { LinearClient } from "@linear/sdk";
 
 import type { ResolvedConfig } from "../../config.ts";
 import {
+  nonBlankBranchName,
   RepositoryResolutionError,
   type StackingPreference,
   type WorktreePreparation,
@@ -377,12 +378,6 @@ function buildLinearIssue(input: {
       : { worktreePreparation: input.worktreePreparation }),
     ...(input.stacking === undefined ? {} : { stacking: input.stacking }),
   };
-}
-
-/** Linear returns an empty or null `branchName` for some issues; treat those as absent. */
-function nonBlankBranchName(value: string | null | undefined): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed === undefined || trimmed.length === 0 ? undefined : trimmed;
 }
 
 function issueFromNode(node: IssueNode, config: ResolvedConfig): Issue {

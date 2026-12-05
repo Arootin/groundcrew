@@ -37,6 +37,11 @@ export const shellIssueSchema = z.object({
    * breaking; `crew status` falls back to displaying just the id.
    */
   url: z.url().optional(),
+  /**
+   * Git branch name the source suggests for the task. Used for the worktree
+   * branch only when `git.useTaskSourceBranchName` is on; blank means none.
+   */
+  branchName: z.string().optional(),
   worktreePreparation: z.literal("skip").optional(),
   sourceRef: z.unknown(),
 });

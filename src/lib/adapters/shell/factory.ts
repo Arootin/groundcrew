@@ -28,6 +28,7 @@ import {
   type Issue as CanonicalIssue,
   type MarkDoneResult,
   type MarkInReviewResult,
+  nonBlankBranchName,
   type TaskSource,
 } from "../../taskSource.ts";
 import { errorMessage, writeError } from "../../util.ts";
@@ -114,6 +115,7 @@ function resolveGetTaskCommand(
 }
 
 export function toCanonicalIssue(shellIssue: ShellIssue, sourceName: string): CanonicalIssue {
+  const branchName = nonBlankBranchName(shellIssue.branchName);
   const blockers: CanonicalBlocker[] = shellIssue.blockers.map((b) => ({
     id: toCanonicalId(sourceName, b.id),
     title: b.title,
@@ -134,6 +136,7 @@ export function toCanonicalIssue(shellIssue: ShellIssue, sourceName: string): Ca
     blockers,
     hasMoreBlockers: shellIssue.hasMoreBlockers,
     ...(shellIssue.url === undefined ? {} : { url: shellIssue.url }),
+    ...(branchName === undefined ? {} : { branchName }),
     ...(shellIssue.worktreePreparation === undefined
       ? {}
       : { worktreePreparation: shellIssue.worktreePreparation }),
