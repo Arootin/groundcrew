@@ -33,7 +33,11 @@ jobs:
       - run: node --run verify
 
   release-scope:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # This fork publishes @arootin/groundcrew by hand; only the upstream repository releases from CI.
+    if: >-
+      github.repository == 'ClipboardHealth/groundcrew' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main'
     outputs:
       should-release: ${{ steps.changes.outputs.should-release }}
     runs-on: ubuntu-latest
