@@ -314,8 +314,7 @@ export interface Config {
     stacking?: boolean;
     /**
      * When true, a task's worktree branch uses the git branch name its task
-     * source attaches to it (Linear's issue `branchName`, e.g.
-     * `alice/eng-123-fix-login`) instead of `<branchPrefix>-<task>`. Tasks
+     * source attaches to it (e.g. `alice/eng-123-fix-login`) instead of `<branchPrefix>-<task>`. Tasks
      * without a usable source branch name keep the generated name. Only a
      * literal `true` opts in; defaults to false.
      */

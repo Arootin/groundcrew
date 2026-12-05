@@ -107,7 +107,7 @@ export interface WorktreeSpec {
    */
   recordedBaseBranch?: string;
   /**
-   * Branch name the task source suggests (Linear's issue `branchName`). Used
+   * Branch name the task source suggests for the task. Used
    * instead of `<prefix>-<task>` only when `git.useTaskSourceBranchName` is on
    * and git accepts it as a branch name.
    */
@@ -230,7 +230,7 @@ interface CreateBranchChoice {
 
 /**
  * Picks the branch a fresh (non-provisioned) worktree uses. A task-source
- * name (Linear's suggested branch) is one people also create by hand, so:
+ * name is one people also create by hand, so:
  * an existing local branch of that name is attached but marked adopted, so
  * teardown never force-deletes someone's work; a name already on the remote
  * (or one the remote probe cannot rule out) falls back to `<prefix>-<task>`

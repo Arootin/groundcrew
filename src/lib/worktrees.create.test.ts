@@ -778,7 +778,7 @@ describe("create with git.useTaskSourceBranchName", () => {
       { stdio: "captured", timeoutMs: 0 },
     );
     expect(actual.branchName).toBe(sourceBranchName);
-    // Linear names are ones people create by hand, so teardown must keep it.
+    // Task-source names are ones people create by hand, so teardown must keep it.
     expect(actual.adoptedBranch).toBe(true);
   });
 
