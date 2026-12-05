@@ -1,8 +1,6 @@
 name: Setup Node environment
 description: |
   Set up Node.js and install dependencies.
-  Mirrors ClipboardHealth/action-build-nodejs@v5 for use in public repos
-  that cannot reference internal GitHub Actions.
 
   - Validates repo configuration;
   - Installs Node.js and npm from mise.toml with mise;
@@ -10,20 +8,9 @@ description: |
   - Caches ~/.npm (download cache);
   - Runs `npm ci` for deterministic installs.
 
-inputs:
-  npm_token:
-    description: The `NPM_TOKEN` to download CBH private NPM packages.
-    required: true
-  start_services:
-    description: Start repo services with Docker Compose before running `npm ci`.
-    required: false
-    default: "false"
-
 runs:
   using: composite
   steps:
-    - uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
-
     - name: Validate repo configuration files
       shell: bash
       run: |
@@ -92,8 +79,6 @@ runs:
 
     - name: Align npm version with engines.npm
       shell: bash
-      env:
-        NPM_TOKEN: ${{ inputs.npm_token }}
       run: |
         set -euo pipefail
 
@@ -152,21 +137,9 @@ runs:
         restore-keys: |
           ${{ runner.os }}-npm-${{ hashFiles('mise.toml') }}-
 
-    - name: Start services and install dependencies
+    - name: Install dependencies
       shell: bash
-      env:
-        NPM_TOKEN: ${{ inputs.npm_token }}
-        START_SERVICES: ${{ inputs.start_services }}
-      run: |
-        set -euo pipefail
-        if [ "$START_SERVICES" = 'true' ]; then
-          docker compose up -d --wait --wait-timeout 120 &
-          DOCKER_PID=$!
-        fi
-        npm ci --audit false --fund false
-        if [ "$START_SERVICES" = 'true' ]; then
-          wait "$DOCKER_PID"
-        fi
+      run: npm ci --audit false --fund false
 
     - name: Save ~/.npm cache
       if: steps.npm-cache.outputs.cache-hit != 'true'
