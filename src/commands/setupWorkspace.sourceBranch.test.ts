@@ -130,6 +130,7 @@ function host(): HostCapabilities {
     hasCmux: true,
     hasTmux: false,
     hasZellij: false,
+    hasRex: false,
     isMacOS: true,
     isLinux: false,
     isSafehouseSupported: true,

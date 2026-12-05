@@ -76,10 +76,14 @@ function resolveAuto(arguments_: {
   );
 }
 
-const HOST_CAPABILITY_BY_KIND: Record<WorkspaceKind, "hasCmux" | "hasTmux" | "hasZellij"> = {
+const HOST_CAPABILITY_BY_KIND: Record<
+  WorkspaceKind,
+  "hasCmux" | "hasTmux" | "hasZellij" | "hasRex"
+> = {
   cmux: "hasCmux",
   tmux: "hasTmux",
   zellij: "hasZellij",
+  rex: "hasRex",
 };
 
 const TMUX_SESSION_PER_TASK_ENV = "GROUNDCREW_TMUX_SESSION_PER_TASK";
@@ -96,6 +100,10 @@ const ADAPTER_LOADER_BY_KIND: Record<WorkspaceKind, () => Promise<Adapter>> = {
   zellij: async () => {
     const { zellijAdapter } = await import("./zellijAdapter.ts");
     return zellijAdapter;
+  },
+  rex: async () => {
+    const { rexAdapter } = await import("./rexAdapter.ts");
+    return rexAdapter;
   },
 };
 

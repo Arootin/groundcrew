@@ -34,7 +34,7 @@ Groundcrew watches assigned tasks, creates isolated worktrees, launches agent CL
 
 - **Node 24.22.3:** [nvm](https://github.com/nvm-sh/nvm): `nvm install 24.22.3`.
 - **git:** e.g., `brew install git`, `apt install git`.
-- **A terminal multiplexer:** [tmux](https://github.com/tmux/tmux/wiki/Installing) (cross-platform), [cmux](https://cmux.com/) (macOS), or [zellij](https://zellij.dev/).
+- **A terminal multiplexer:** [tmux](https://github.com/tmux/tmux/wiki/Installing) (cross-platform), [cmux](https://cmux.com/) (macOS), [zellij](https://zellij.dev/), or [Rex](https://www.superlogical.com/rex).
 - **An agent CLI:** [Claude Code](https://code.claude.com/docs/en/quickstart), [Codex](https://developers.openai.com/codex/quickstart?setup=cli), the [Cursor CLI](https://docs.cursor.com/en/cli/overview) (`cursor-agent`, for the `cursor` and `cursor-grok` presets), and/or [Pi](https://pi.dev/).
 - **A sandbox runner:** [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (cross-platform) or [Safehouse](https://agent-safehouse.dev/) on macOS. Skip only with `--runner none`.
 

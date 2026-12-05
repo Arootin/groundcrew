@@ -231,10 +231,11 @@ export default {
   // },
   //
   // // Terminal session manager. "auto" picks cmux when on PATH, else tmux.
-  // // Set explicitly to "cmux", "tmux", or "zellij" to fail loudly when the
-  // // chosen backend is missing. tmux windows / zellij tabs live in a
-  // // dedicated `groundcrew` session and lose status-pill painting (a
-  // // cmux-only feature).
+  // // Set explicitly to "cmux", "tmux", "zellij", or "rex" to fail loudly
+  // // when the chosen backend is missing ("auto" never picks rex). tmux
+  // // windows / zellij tabs live in a dedicated `groundcrew` session; rex
+  // // gives each task its own session. All three lose status-pill painting
+  // // (a cmux-only feature).
   // workspaceKind: "auto",
   //
   // logging: {

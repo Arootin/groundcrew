@@ -65,6 +65,7 @@ function makeHost(overrides: Partial<HostCapabilities> = {}): HostCapabilities {
     hasCmux: true,
     hasTmux: false,
     hasZellij: false,
+    hasRex: false,
     isMacOS: true,
     isLinux: false,
     isSafehouseSupported: true,
@@ -1560,6 +1561,34 @@ describe(resolveWorkspaceKind, () => {
       });
     }).toThrow(/zellij binary is not on PATH/);
   });
+
+  it("returns rex when explicitly set and rex is on PATH", () => {
+    const actual = resolveWorkspaceKind({
+      config: makeConfig("rex"),
+      host: makeHost({ hasCmux: true, hasTmux: true, hasRex: true }),
+    });
+
+    expect(actual.resolved).toBe("rex");
+    expect(actual.requested).toBe("rex");
+  });
+
+  it("throws when rex is set but the binary is missing", () => {
+    expect(() => {
+      resolveWorkspaceKind({
+        config: makeConfig("rex"),
+        host: makeHost({ hasRex: false }),
+      });
+    }).toThrow(/rex binary is not on PATH/);
+  });
+
+  it("auto never picks rex", () => {
+    expect(() => {
+      resolveWorkspaceKind({
+        config: makeConfig("auto"),
+        host: makeHost({ hasCmux: false, hasTmux: false, hasRex: true }),
+      });
+    }).toThrow(/neither cmux nor tmux is on PATH/);
+  });
 });
 
 const ZELLIJ_TAB_DIR = path.join(tmpdir(), "groundcrew-zellij-test-tabs");
@@ -1735,5 +1764,51 @@ describe("workspaces.close (zellij)", () => {
     await expect(workspaces.close(makeConfig("zellij"), "never-opened")).resolves.toStrictEqual({
       kind: "missing",
     });
+  });
+});
+
+describe("workspaces (rex)", () => {
+  const rexSessionDir = path.join(tmpdir(), "groundcrew-rex-test-sessions");
+
+  beforeEach(() => {
+    commonBeforeEach();
+    detectHostMock.mockResolvedValue(makeHost({ hasCmux: false, hasTmux: false, hasRex: true }));
+    setEnvironmentVariable("GROUNDCREW_REX_SESSION_DIR", rexSessionDir);
+    rmSync(rexSessionDir, { recursive: true, force: true });
+  });
+  afterEach(() => {
+    deleteEnvironmentVariable("GROUNDCREW_REX_SESSION_DIR");
+    rmSync(rexSessionDir, { recursive: true, force: true });
+    commonAfterEach();
+  });
+
+  it("opens a Rex session through the lazily loaded rex adapter", async () => {
+    runMock.mockReturnValue(
+      JSON.stringify({
+        session_id: "session:1",
+        initial_windows: [{ block_ids: ["block:1"] }],
+      }),
+    );
+
+    await workspaces.open(makeConfig("rex"), {
+      name: "team-1",
+      cwd: "/work/repo-a-team-1",
+      command: "exec claude",
+    });
+
+    expect(runMock).toHaveBeenCalledWith(
+      "rex",
+      expect.arrayContaining(["new", "team-1", "--cwd", "/work/repo-a-team-1"]),
+    );
+  });
+
+  it("reports rex as unavailable when the server is not running", async () => {
+    runMock.mockImplementation(() => {
+      throw new Error("no Rex server is running at /tmp/rex.sock, and autostart is disabled");
+    });
+
+    const actual = await workspaces.probe(makeConfig("rex"));
+
+    expect(actual.kind).toBe("unavailable");
   });
 });

@@ -1,15 +1,15 @@
 /**
  * Shared contract for Workspace backends. A Workspace is the host-side
  * terminal session that runs an agent for one task; `Workspace.name` is
- * the task id callers key on. The cmux and tmux adapters implement this
- * interface in their own files (`cmuxAdapter.ts`, `tmuxAdapter.ts`);
- * `workspaces.ts` resolves and fronts them. This is internal cleanup, not a
+ * the task id callers key on. Each backend implements this interface in its
+ * own file (`cmuxAdapter.ts`, `tmuxAdapter.ts`, `zellijAdapter.ts`,
+ * `rexAdapter.ts`); `workspaces.ts` resolves and fronts them. This is internal cleanup, not a
  * plugin contract — nothing here is a published extension point.
  */
 
 import { runCommandAsync } from "./commandRunner.ts";
 
-export type WorkspaceKind = "cmux" | "tmux" | "zellij";
+export type WorkspaceKind = "cmux" | "tmux" | "zellij" | "rex";
 
 export interface Workspace {
   /** Task id; the join key callers use. */

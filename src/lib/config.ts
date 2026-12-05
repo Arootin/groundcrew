@@ -80,14 +80,16 @@ export const AGENT_ANY = "any";
  * - `cmux`: require the cmux binary; fail loudly if missing.
  * - `tmux`: require the tmux binary; fail loudly if missing.
  * - `zellij`: require the zellij binary; fail loudly if missing.
+ * - `rex`: require the rex binary; fail loudly if missing. Never picked by `auto`.
  */
-export type WorkspaceKindSetting = "auto" | "cmux" | "tmux" | "zellij";
+export type WorkspaceKindSetting = "auto" | "cmux" | "tmux" | "zellij" | "rex";
 
 export const WORKSPACE_KIND_SETTINGS: readonly WorkspaceKindSetting[] = [
   "auto",
   "cmux",
   "tmux",
   "zellij",
+  "rex",
 ] as const;
 
 /**
@@ -371,7 +373,7 @@ export interface Config {
    */
   workspaceKind?: WorkspaceKindSetting;
   /**
-   * cmux-only features. Every setting here is inert under the tmux/zellij
+   * cmux-only features. Every setting here is inert under the tmux/zellij/rex
    * adapters: `resolveWorkspaceKind` must resolve to `"cmux"` for any of it
    * to run.
    */

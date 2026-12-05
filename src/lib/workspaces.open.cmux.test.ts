@@ -54,6 +54,7 @@ function makeHost(overrides: Partial<HostCapabilities> = {}): HostCapabilities {
     hasCmux: true,
     hasTmux: false,
     hasZellij: false,
+    hasRex: false,
     isMacOS: true,
     isLinux: false,
     isSafehouseSupported: true,
