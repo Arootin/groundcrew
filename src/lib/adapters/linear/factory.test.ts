@@ -77,6 +77,7 @@ function linearIssue(overrides: Partial<LinearIssue> = {}): LinearIssue {
       ? {}
       : { worktreePreparation: overrides.worktreePreparation }),
     ...(overrides.stacking === undefined ? {} : { stacking: overrides.stacking }),
+    ...(overrides.branchName === undefined ? {} : { branchName: overrides.branchName }),
   };
 }
 
@@ -361,6 +362,18 @@ describe(toCanonicalIssue, () => {
     expect(result.stacking).toBe("opted-out");
   });
 
+  it("carries Linear's suggested git branch name", () => {
+    const result = toCanonicalIssue(linearIssue({ branchName: "alice/team-1-fix" }), "linear");
+
+    expect(result.branchName).toBe("alice/team-1-fix");
+  });
+
+  it("omits the branch name when Linear has none", () => {
+    const result = toCanonicalIssue(linearIssue(), "linear");
+
+    expect(result).not.toHaveProperty("branchName");
+  });
+
   it("source-prefixes blocker ids and canonicalizes their statuses via stateType", () => {
     const issue = linearIssue({
       blockers: [
@@ -613,11 +626,13 @@ describe(createLinearTaskSource, () => {
       priority: 0,
       worktreePreparation: "skip",
       stacking: "opted-out",
+      branchName: "alice/team-1-fix",
     });
     const source = createLinearTaskSource({ kind: "linear" }, {
       globalConfig: makeConfig(),
     } satisfies AdapterContext);
     const issue = await source.resolveOne("team-1");
+    expect(issue?.branchName).toBe("alice/team-1-fix");
     expect(issue?.id).toBe("linear:team-1");
     expect(issue?.title).toBe("Resolved title");
     expect(issue?.description).toBe("Resolved description");

@@ -200,6 +200,37 @@ describe(createDispatcher, () => {
       );
     });
 
+    it("forwards the task source's branch name", async () => {
+      const board = makeBoard();
+      const dispatcher = createDispatcher({ config: makeConfig(), board });
+
+      await dispatcher.runOnce({
+        state: boardOf([todoIssue({ branchName: "alice/team-1-fix" })]),
+        worktreeEntries: [],
+        usage: async () => ({}),
+        dryRun: false,
+      });
+
+      expect(setupMock).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ sourceBranchName: "alice/team-1-fix" }),
+      );
+    });
+
+    it("omits the source branch name when the task has none", async () => {
+      const board = makeBoard();
+      const dispatcher = createDispatcher({ config: makeConfig(), board });
+
+      await dispatcher.runOnce({
+        state: boardOf([todoIssue()]),
+        worktreeEntries: [],
+        usage: async () => ({}),
+        dryRun: false,
+      });
+
+      expect(setupMock.mock.calls.at(-1)?.[1]).not.toHaveProperty("sourceBranchName");
+    });
+
     it("logs `At capacity` when no slots remain", async () => {
       const config = makeConfig({
         orchestrator: {

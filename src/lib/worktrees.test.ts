@@ -160,6 +160,56 @@ describe(list, () => {
     ]);
   });
 
+  it("reports the branch recorded in the worktree's run state", () => {
+    mkdirSync(path.join(projectDir, "repo-a"));
+    mkdirSync(path.join(projectDir, "repo-a-team-1"));
+    const config = {
+      ...makeConfig({ projectDir }),
+      logging: { file: path.join(projectDir, "groundcrew.log") },
+    };
+    recordRunState({
+      config,
+      state: {
+        task: "team-1",
+        repository: "repo-a",
+        agent: "claude",
+        worktreeDir: path.join(projectDir, "repo-a-team-1"),
+        branchName: "alice/team-1-fix-login",
+        workspaceName: "team-1",
+        state: "running",
+      },
+    });
+
+    const actual = list(config);
+
+    expect(actual.map((entry) => entry.branchName)).toStrictEqual(["alice/team-1-fix-login"]);
+  });
+
+  it("ignores run state recorded for a different worktree directory", () => {
+    mkdirSync(path.join(projectDir, "repo-a"));
+    mkdirSync(path.join(projectDir, "repo-a-team-1"));
+    const config = {
+      ...makeConfig({ projectDir }),
+      logging: { file: path.join(projectDir, "groundcrew.log") },
+    };
+    recordRunState({
+      config,
+      state: {
+        task: "team-1",
+        repository: "repo-a",
+        agent: "claude",
+        worktreeDir: path.join(projectDir, "elsewhere", "repo-a-team-1"),
+        branchName: "alice/team-1-fix-login",
+        workspaceName: "team-1",
+        state: "running",
+      },
+    });
+
+    const actual = list(config);
+
+    expect(actual.map((entry) => entry.branchName)).toStrictEqual(["dev-team-1"]);
+  });
+
   it("finds host sibling worktrees by their <repo>-<task> naming", () => {
     mkdirSync(path.join(projectDir, "repo-a"));
     mkdirSync(path.join(projectDir, "repo-a-team-1"));
@@ -723,6 +773,41 @@ describe(remove, () => {
       "branch",
       "-D",
       "dev-team-1",
+    ]);
+  });
+
+  it("deletes the run-state branch of a listed worktree named from its task source", async () => {
+    mkdirSync(path.join(projectDir, "repo-a"));
+    mkdirSync(path.join(projectDir, "repo-a-team-1"));
+    const config = {
+      ...makeConfig({ projectDir }),
+      logging: { file: path.join(projectDir, "groundcrew.log") },
+    };
+    recordRunState({
+      config,
+      state: {
+        task: "team-1",
+        repository: "repo-a",
+        agent: "claude",
+        worktreeDir: path.join(projectDir, "repo-a-team-1"),
+        branchName: "alice/team-1-fix-login",
+        workspaceName: "team-1",
+        state: "running",
+      },
+    });
+    const [entry] = list(config);
+    if (entry === undefined) {
+      throw new Error("expected a listed worktree");
+    }
+
+    await remove(config, entry);
+
+    expect(runCommandMock).toHaveBeenCalledWith("git", [
+      "-C",
+      path.join(projectDir, "repo-a"),
+      "branch",
+      "-D",
+      "alice/team-1-fix-login",
     ]);
   });
 
@@ -1628,12 +1713,12 @@ describe("worktrees.branchNameForTask", () => {
 describe("worktrees.predictedEntry", () => {
   setupTempProjectDir();
 
-  it("returns the branch name and host worktree dir for a task that has not been created yet", () => {
+  it("returns the branch name and host worktree dir for a task that has not been created yet", async () => {
     userInfoMock.mockReturnValue(makeUserInfo("dev"));
     mkdirSync(path.join(projectDir, "repo-a"), { recursive: true });
     const config = makeConfig({ projectDir });
 
-    const actual = worktrees.predictedEntry(config, "repo-a", "team-1");
+    const actual = await worktrees.predictedEntry(config, "repo-a", "team-1");
 
     expect(actual).toStrictEqual({
       branchName: "dev-team-1",

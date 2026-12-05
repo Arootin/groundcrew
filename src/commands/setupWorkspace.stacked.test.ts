@@ -215,7 +215,7 @@ describe("setupWorkspace stacking", () => {
     detectHostMock.mockResolvedValue(host());
     createMock.mockImplementation(async () => hostEntry());
     findByTaskMock.mockReturnValue([]);
-    predictedEntryMock.mockReturnValue({
+    predictedEntryMock.mockResolvedValue({
       branchName: "dev-team-2",
       worktreeDir: "/work/repo-a-team-2",
     });

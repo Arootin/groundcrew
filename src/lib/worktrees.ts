@@ -24,8 +24,12 @@ import {
 } from "./config.ts";
 import { resolveDefaultBranch } from "./defaultBranch.ts";
 import { assertPlainTaskId, isPlainTaskId } from "./taskId.ts";
-import { debug, errorMessage, isVerbose, signalProperty } from "./util.ts";
-import { hasAdoptedBranch, isReferencedAsStackParent } from "./worktreeRunState.ts";
+import { debug, errorMessage, isVerbose, log, signalProperty, styleWarning } from "./util.ts";
+import {
+  hasAdoptedBranch,
+  isReferencedAsStackParent,
+  recordedBranchName,
+} from "./worktreeRunState.ts";
 import { type WorkspaceProbe, workspaces } from "./workspaces.ts";
 
 const WORKTREE_LIST_PREFIX = "worktree ";
@@ -74,7 +78,11 @@ export interface WorktreeEntry {
   repository: string;
   /** Source task id, lowercased — e.g. "team-220" or "gc-20260608-001". */
   task: string;
-  /** Slash-free `<prefix>-<task>`, except when `adoptedBranch` is true. */
+  /**
+   * Slash-free `<prefix>-<task>` by default. Differs when `adoptedBranch` is
+   * true or the branch was named from the task source
+   * (`git.useTaskSourceBranchName`); run state records the real name.
+   */
   branchName: string;
   dir: string;
   kind: WorktreeKind;
@@ -98,6 +106,12 @@ export interface WorktreeSpec {
    * row the same call is about to stamp with `baseBranch`.
    */
   recordedBaseBranch?: string;
+  /**
+   * Branch name the task source suggests for the task. Used
+   * instead of `<prefix>-<task>` only when `git.useTaskSourceBranchName` is on
+   * and git accepts it as a branch name.
+   */
+  sourceBranchName?: string;
 }
 
 export interface WorktreeOpenSpec {
@@ -122,6 +136,162 @@ function branchPrefix(config: ResolvedConfig): string {
 
 function branchNameForTask(config: ResolvedConfig, task: string): string {
   return `${branchPrefix(config)}-${task}`;
+}
+
+/**
+ * True when git accepts `name` verbatim as a branch name. `check-ref-format
+ * --branch` also expands shorthands like `@{-1}`, so a rewritten result is a
+ * rejection too.
+ */
+async function isValidBranchName(name: string, signal?: AbortSignal): Promise<boolean> {
+  try {
+    const output = await runCommandAsync(
+      "git",
+      ["check-ref-format", "--branch", name],
+      signalProperty(signal),
+    );
+    return output.trim() === name;
+  } catch (error) {
+    if (signal?.aborted === true) {
+      throw error;
+    }
+    return false;
+  }
+}
+
+/**
+ * The branch a new worktree for `task` gets: the task source's branch name
+ * when `git.useTaskSourceBranchName` is on and git accepts it, otherwise
+ * `<prefix>-<task>`.
+ */
+async function resolveBranchName(
+  config: ResolvedConfig,
+  arguments_: { repository: string; task: string; sourceBranchName?: string | undefined },
+  signal?: AbortSignal,
+): Promise<string> {
+  const generated = branchNameForTask(config, arguments_.task);
+  if (config.git.useTaskSourceBranchName !== true) {
+    return generated;
+  }
+  // Provision templates interpolate `${branch}` into commands and paths and
+  // were written for the slash-free `<prefix>-<task>` shape, so they keep it.
+  if (recipeFor(config, arguments_.repository).provision !== undefined) {
+    debug(`${arguments_.task}: provision repository ${arguments_.repository}; using ${generated}.`);
+    return generated;
+  }
+  const sourceBranchName = arguments_.sourceBranchName?.trim() ?? "";
+  if (sourceBranchName.length === 0) {
+    debug(`${arguments_.task}: task source has no branch name; using ${generated}.`);
+    return generated;
+  }
+  if (!(await isValidBranchName(sourceBranchName, signal))) {
+    debug(
+      `${arguments_.task}: task source branch name ${JSON.stringify(sourceBranchName)} is not a valid git branch name; using ${generated}.`,
+    );
+    return generated;
+  }
+  return sourceBranchName;
+}
+
+/**
+ * True when `branch` is a head on `remote`. Resolves undefined when the probe
+ * fails for any reason but an abort (network, auth), so callers can decide
+ * what "unknown" means for them.
+ */
+async function remoteBranchExists(
+  arguments_: { repoDir: string; remote: string; branch: string },
+  signal?: AbortSignal,
+): Promise<boolean | undefined> {
+  try {
+    const output = await runCommandAsync(
+      "git",
+      [
+        "-C",
+        arguments_.repoDir,
+        "ls-remote",
+        "--heads",
+        arguments_.remote,
+        `refs/heads/${arguments_.branch}`,
+      ],
+      signalProperty(signal),
+    );
+    return output.trim().length > 0;
+  } catch (error) {
+    if (signal?.aborted === true) {
+      throw error;
+    }
+    debug(
+      `Could not check ${arguments_.remote} for branch ${arguments_.branch}: ${errorMessage(error)}`,
+    );
+    return undefined;
+  }
+}
+
+interface CreateBranchChoice {
+  branchName: string;
+  existsLocally: boolean;
+  /** True when the branch exists only on the remote and is checked out from there. */
+  existsOnRemote: boolean;
+  /** True when the branch was not groundcrew's to begin with; teardown keeps it. */
+  adoptedBranch: boolean;
+}
+
+/**
+ * Picks the branch a fresh (non-provisioned) worktree uses. A task-source
+ * name is one people also create by hand, so an existing local branch of that
+ * name is attached but marked adopted, so teardown never force-deletes
+ * someone's work. A name already on the remote is the task's own branch from an
+ * earlier run (the name carries the task's key), so the worktree continues on
+ * it and its open PR. When the remote can't be checked, the name falls back to
+ * `<prefix>-<task>` with a visible warning rather than risk cutting a
+ * same-named branch that would collide on push.
+ */
+async function chooseCreateBranch(
+  config: ResolvedConfig,
+  arguments_: { repoDir: string; task: string; resolvedBranchName: string },
+  signal?: AbortSignal,
+): Promise<CreateBranchChoice> {
+  const { repoDir, task, resolvedBranchName } = arguments_;
+  const generated = branchNameForTask(config, task);
+  if (resolvedBranchName === generated) {
+    return {
+      branchName: generated,
+      existsLocally: await localBranchExists(repoDir, generated, signal),
+      existsOnRemote: false,
+      adoptedBranch: false,
+    };
+  }
+  if (await localBranchExists(repoDir, resolvedBranchName, signal)) {
+    return {
+      branchName: resolvedBranchName,
+      existsLocally: true,
+      existsOnRemote: false,
+      adoptedBranch: true,
+    };
+  }
+  const onRemote = await remoteBranchExists(
+    { repoDir, remote: config.git.remote, branch: resolvedBranchName },
+    signal,
+  );
+  if (onRemote !== undefined) {
+    return {
+      branchName: resolvedBranchName,
+      existsLocally: false,
+      existsOnRemote: onRemote,
+      adoptedBranch: false,
+    };
+  }
+  log(
+    styleWarning(
+      `${task}: couldn't check ${config.git.remote} for ${resolvedBranchName}; using ${generated} instead.`,
+    ),
+  );
+  return {
+    branchName: generated,
+    existsLocally: await localBranchExists(repoDir, generated, signal),
+    existsOnRemote: false,
+    adoptedBranch: false,
+  };
 }
 
 /** Pure path resolution for a known repository's clone dir; no existence check. */
@@ -224,7 +394,6 @@ async function runLongShellCommand(
 interface BasePaths {
   repoDir: string;
   task: string;
-  branchName: string;
   hostWorktreeDir: string;
   hostWorktreeName: string;
 }
@@ -248,7 +417,6 @@ function basePaths(config: ResolvedConfig, repository: string, task: string): Ba
   return {
     repoDir,
     task,
-    branchName: branchNameForTask(config, task),
     hostWorktreeDir,
     hostWorktreeName,
   };
@@ -349,20 +517,55 @@ async function createWorktree(
   spec: WorktreeSpec,
   signal?: AbortSignal,
 ): Promise<WorktreeEntry> {
-  const base = basePaths(config, spec.repository, spec.task);
+  const paths = basePaths(config, spec.repository, spec.task);
+  const resolvedBranchName = await resolveBranchName(config, spec, signal);
   const recipe = recipeFor(config, spec.repository);
   if (spec.baseBranch !== undefined && recipe.provision !== undefined) {
     throw new Error(
       `Stacked worktrees are not supported for provision/sparse-checkout repository "${spec.repository}".`,
     );
   }
+  let base = { ...paths, branchName: resolvedBranchName };
+  let adoptedBranch = false;
   if (recipe.provision === undefined) {
-    // A prior run can leave the `<prefix>-<task>` branch behind after its
+    const choice = await chooseCreateBranch(
+      config,
+      { repoDir: paths.repoDir, task: spec.task, resolvedBranchName },
+      signal,
+    );
+    base = { ...paths, branchName: choice.branchName };
+    ({ adoptedBranch } = choice);
+    // A prior run can leave the task's branch behind after its
     // worktree directory is gone — teardown deletes the branch only
     // best-effort, and operators sometimes remove the directory by hand.
     // Attaching the surviving branch reuses its work instead of crashing on
     // `git worktree add -b <existing branch>`.
-    if (await localBranchExists(base.repoDir, base.branchName, signal)) {
+    if (choice.existsOnRemote) {
+      assertReattachableBaseBranch({
+        task: spec.task,
+        requestedBaseBranch: spec.baseBranch,
+        recordedBaseBranch: spec.recordedBaseBranch,
+      });
+      const { remote } = config.git;
+      debug(
+        `Branch ${base.branchName} exists on ${remote}; continuing on it in worktree ${spec.repository}-${spec.task}...`,
+      );
+      await runLongGitCommand(["-C", base.repoDir, "fetch", remote, base.branchName], signal);
+      await runLongGitCommand(
+        [
+          "-C",
+          base.repoDir,
+          "worktree",
+          "add",
+          "--track",
+          "-b",
+          base.branchName,
+          base.hostWorktreeDir,
+          `${remote}/${base.branchName}`,
+        ],
+        signal,
+      );
+    } else if (choice.existsLocally) {
       assertReattachableBaseBranch({
         task: spec.task,
         requestedBaseBranch: spec.baseBranch,
@@ -425,6 +628,7 @@ async function createWorktree(
     task: spec.task,
     branchName: base.branchName,
     dir: base.hostWorktreeDir,
+    ...(adoptedBranch ? { adoptedBranch: true } : {}),
   });
 }
 
@@ -551,11 +755,16 @@ function listWorktrees(config: ResolvedConfig): WorktreeEntry[] {
       if (parsed === undefined) {
         continue;
       }
+      const dir = path.resolve(parentDir, entry.name);
       entries.push({
         repository: parsed.repository,
         task: parsed.task,
-        branchName: branchNameForTask(config, parsed.task),
-        dir: path.resolve(parentDir, entry.name),
+        // Run state holds the real branch when it isn't `<prefix>-<task>`, so
+        // teardown deletes the branch the worktree actually has.
+        branchName:
+          recordedBranchName({ config, entry: { ...parsed, dir } }) ??
+          branchNameForTask(config, parsed.task),
+        dir,
         kind: "host",
       });
     }
@@ -946,13 +1155,19 @@ export interface PredictedWorktreeEntry {
 
 // Deterministic preview of where worktree create() would land. Lets callers
 // record run state (e.g. "provisioning") before the worktree exists on disk,
-// without duplicating the path-derivation rules in basePaths().
-function predictedEntry(
+// without duplicating the path- and branch-derivation rules create() uses.
+async function predictedEntry(
   config: ResolvedConfig,
   repository: string,
   task: string,
-): PredictedWorktreeEntry {
-  const { branchName, hostWorktreeDir } = basePaths(config, repository, task);
+  options: { sourceBranchName?: string; signal?: AbortSignal } = {},
+): Promise<PredictedWorktreeEntry> {
+  const { hostWorktreeDir } = basePaths(config, repository, task);
+  const branchName = await resolveBranchName(
+    config,
+    { repository, task, sourceBranchName: options.sourceBranchName },
+    options.signal,
+  );
   return { branchName, worktreeDir: hostWorktreeDir };
 }
 

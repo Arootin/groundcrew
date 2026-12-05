@@ -51,6 +51,7 @@ function shellIssue(overrides: Partial<ShellIssue> = {}): ShellIssue {
     hasMoreBlockers: overrides.hasMoreBlockers ?? false,
     sourceRef: "sourceRef" in overrides ? overrides.sourceRef : { path: "/tmp/p.md" },
     ...("url" in overrides ? { url: overrides.url } : {}),
+    ...("branchName" in overrides ? { branchName: overrides.branchName } : {}),
     ...("worktreePreparation" in overrides
       ? { worktreePreparation: overrides.worktreePreparation }
       : {}),
@@ -103,6 +104,24 @@ describe(toCanonicalIssue, () => {
   it("omits the canonical url when the script's payload has none", () => {
     const result = toCanonicalIssue(shellIssue(), "jira");
     expect(result).not.toHaveProperty("url");
+  });
+
+  it("passes a suggested branch name through to the canonical Issue", () => {
+    const result = toCanonicalIssue(shellIssue({ branchName: "alice/x-1-fix-login" }), "jira");
+    expect(result.branchName).toBe("alice/x-1-fix-login");
+  });
+
+  it("trims whitespace around the suggested branch name", () => {
+    const result = toCanonicalIssue(shellIssue({ branchName: "  alice/x-1-fix  " }), "jira");
+    expect(result.branchName).toBe("alice/x-1-fix");
+  });
+
+  it.each([
+    ["missing", {}],
+    ["blank", { branchName: "   " }],
+  ])("omits the canonical branch name when the script's value is %s", (_label, overrides) => {
+    const result = toCanonicalIssue(shellIssue(overrides), "jira");
+    expect(result).not.toHaveProperty("branchName");
   });
 
   it("passes the worktree preparation policy through to the canonical Issue", () => {

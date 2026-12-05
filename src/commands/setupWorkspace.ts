@@ -47,6 +47,8 @@ export interface SetupWorkspaceOptions {
   baseBranch?: string;
   /** Canonical id of the blocker task this task is stacked on. */
   parentTask?: string;
+  /** Branch name the task source suggests; used when `git.useTaskSourceBranchName` is on. */
+  sourceBranchName?: string;
   details: TaskDetails;
 }
 
@@ -216,6 +218,7 @@ export async function setupWorkspace(
       state: "running",
       title: taskDetails.title,
       completionTaskId,
+      ...(created.adoptedBranch === true ? { adoptedBranch: true } : {}),
       ...(taskDetails.url === undefined ? {} : { url: taskDetails.url }),
       ...(options.baseBranch === undefined ? {} : { baseBranch: options.baseBranch }),
       ...(options.parentTask === undefined ? {} : { parentTask: options.parentTask }),
@@ -256,18 +259,32 @@ async function beginWorktreeCreate(arguments_: {
     task,
     ...(options.baseBranch === undefined ? {} : { baseBranch: options.baseBranch }),
     ...(recordedBaseBranch === undefined ? {} : { recordedBaseBranch }),
+    ...sourceBranchNameProperty(options),
   };
   const createdPromise =
     signal === undefined ? worktrees.create(config, spec) : worktrees.create(config, spec, signal);
-  return await createdPromise.catch((error: unknown) => {
+  return await createdPromise.catch(async (error: unknown) => {
     recordFailedToLaunch({
       config,
       options,
-      paths: worktrees.predictedEntry(config, repository, task),
+      paths: await worktrees.predictedEntry(
+        config,
+        repository,
+        task,
+        sourceBranchNameProperty(options),
+      ),
       error,
     });
     throw error;
   });
+}
+
+function sourceBranchNameProperty(options: SetupWorkspaceOptions): {
+  sourceBranchName?: string;
+} {
+  return options.sourceBranchName === undefined
+    ? {}
+    : { sourceBranchName: options.sourceBranchName };
 }
 
 function resolveTaskPreparationCommands(arguments_: {
@@ -314,7 +331,10 @@ async function preflightProvisioningGate(arguments_: {
     await logAccessHintForExistingWorkspace({ config, task, signal });
     throw new WorktreeAlreadyExistsError(existing.dir);
   }
-  const predicted = worktrees.predictedEntry(config, repository, task);
+  const predicted = await worktrees.predictedEntry(config, repository, task, {
+    ...sourceBranchNameProperty(options),
+    ...(signal === undefined ? {} : { signal }),
+  });
   recordRunStateBestEffort({
     config,
     task,
@@ -440,6 +460,7 @@ function recordRunStateBestEffort(arguments_: {
   detail?: string;
   url?: string;
   completionTaskId: string;
+  adoptedBranch?: true;
   baseBranch?: string;
   parentTask?: string;
   clearStackingFields?: boolean;
@@ -457,6 +478,9 @@ function recordRunStateBestEffort(arguments_: {
         state: arguments_.state,
         title: arguments_.title,
         completionTaskId: arguments_.completionTaskId,
+        ...(arguments_.adoptedBranch === undefined
+          ? {}
+          : { adoptedBranch: arguments_.adoptedBranch }),
         ...(arguments_.detail === undefined ? {} : { detail: arguments_.detail }),
         ...(arguments_.url === undefined ? {} : { url: arguments_.url }),
         ...(arguments_.baseBranch === undefined ? {} : { baseBranch: arguments_.baseBranch }),
@@ -569,6 +593,7 @@ export async function setupWorkspaceCli(
     ...(resolved.worktreePreparation === undefined
       ? {}
       : { worktreePreparation: resolved.worktreePreparation }),
+    ...(resolved.branchName === undefined ? {} : { sourceBranchName: resolved.branchName }),
     details: {
       title: resolved.title,
       description: resolved.description,

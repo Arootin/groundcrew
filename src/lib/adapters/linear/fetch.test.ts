@@ -25,6 +25,7 @@ interface IssueNodeStub {
   description?: string | null | undefined;
   updatedAt: string;
   url: string;
+  branchName?: string | null;
   priority?: number;
   state?: { id: string; name: string; type: string } | null;
   team?: { id: string; key: string } | null;
@@ -99,6 +100,7 @@ function issueNode(overrides: Partial<IssueNodeStub>): IssueNodeStub {
     assignee: overrides.assignee === undefined ? { name: "Alice" } : overrides.assignee,
     children: overrides.children ?? { nodes: [] },
     labels: overrides.labels ?? { nodes: [] },
+    ...(overrides.branchName === undefined ? {} : { branchName: overrides.branchName }),
     ...(overrides.inverseRelations === undefined
       ? {}
       : { inverseRelations: overrides.inverseRelations }),
@@ -292,6 +294,28 @@ describe(createBoardSource, () => {
       expect(issue?.stateType).toBe("unstarted");
       expect(issue?.repository).toBe("repo-a");
       expect(issue?.agent).toBe("claude");
+    });
+
+    it("selects and maps Linear's suggested git branch name", async () => {
+      const node = issueNode({ branchName: "alice/team-1-fix-login" });
+      const { source, rawRequest } = makeBoardSource(makeClient({ pages: [[node]] }));
+
+      const state = await source.fetch();
+
+      const [query] = expectCallMatching(rawRequest, "BoardIssues");
+      expect(query).toContain("branchName");
+      expect(state.issues[0]?.branchName).toBe("alice/team-1-fix-login");
+    });
+
+    it("omits a blank or missing Linear branch name", async () => {
+      const blank = issueNode({ identifier: "TEAM-1", branchName: "  " });
+      const missing = issueNode({ identifier: "TEAM-2", branchName: null });
+      const { source } = makeBoardSource(makeClient({ pages: [[blank, missing]] }));
+
+      const state = await source.fetch();
+
+      expect(state.issues[0]).not.toHaveProperty("branchName");
+      expect(state.issues[1]).not.toHaveProperty("branchName");
     });
 
     it("maps the groundcrew-skip-prepare label to the skip preparation policy", async () => {
@@ -507,6 +531,31 @@ describe(fetchResolvedIssue, () => {
       task: "TEAM-1",
     });
     expect(resolved.agent).toBe("codex");
+  });
+
+  it("maps Linear's suggested git branch name during a single-task lookup", async () => {
+    const rawRequest = vi.fn<RawRequest>(async () => ({
+      data: { issue: issueNode({ branchName: "alice/team-1-fix-login" }) },
+    }));
+
+    const resolved = await fetchResolvedIssue({
+      client: { client: { rawRequest } } as unknown as LinearClient,
+      config: makeConfig(),
+      task: "TEAM-1",
+    });
+
+    expect(rawRequest.mock.calls[0]?.[0]).toContain("branchName");
+    expect(resolved.branchName).toBe("alice/team-1-fix-login");
+  });
+
+  it("omits a missing Linear branch name during a single-task lookup", async () => {
+    const resolved = await fetchResolvedIssue({
+      client: makeClient() as unknown as LinearClient,
+      config: makeConfig(),
+      task: "TEAM-1",
+    });
+
+    expect(resolved).not.toHaveProperty("branchName");
   });
 
   it("maps the skip preparation label during a single-task lookup", async () => {
