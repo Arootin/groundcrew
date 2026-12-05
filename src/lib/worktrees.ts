@@ -24,7 +24,7 @@ import {
 } from "./config.ts";
 import { resolveDefaultBranch } from "./defaultBranch.ts";
 import { assertPlainTaskId, isPlainTaskId } from "./taskId.ts";
-import { debug, errorMessage, isVerbose, signalProperty } from "./util.ts";
+import { debug, errorMessage, isVerbose, log, signalProperty, styleWarning } from "./util.ts";
 import {
   hasAdoptedBranch,
   isReferencedAsStackParent,
@@ -166,11 +166,17 @@ async function isValidBranchName(name: string, signal?: AbortSignal): Promise<bo
  */
 async function resolveBranchName(
   config: ResolvedConfig,
-  arguments_: { task: string; sourceBranchName?: string | undefined },
+  arguments_: { repository: string; task: string; sourceBranchName?: string | undefined },
   signal?: AbortSignal,
 ): Promise<string> {
   const generated = branchNameForTask(config, arguments_.task);
   if (config.git.useTaskSourceBranchName !== true) {
+    return generated;
+  }
+  // Provision templates interpolate `${branch}` into commands and paths and
+  // were written for the slash-free `<prefix>-<task>` shape, so they keep it.
+  if (recipeFor(config, arguments_.repository).provision !== undefined) {
+    debug(`${arguments_.task}: provision repository ${arguments_.repository}; using ${generated}.`);
     return generated;
   }
   const sourceBranchName = arguments_.sourceBranchName?.trim() ?? "";
@@ -224,18 +230,21 @@ async function remoteBranchExists(
 interface CreateBranchChoice {
   branchName: string;
   existsLocally: boolean;
+  /** True when the branch exists only on the remote and is checked out from there. */
+  existsOnRemote: boolean;
   /** True when the branch was not groundcrew's to begin with; teardown keeps it. */
   adoptedBranch: boolean;
 }
 
 /**
  * Picks the branch a fresh (non-provisioned) worktree uses. A task-source
- * name is one people also create by hand, so:
- * an existing local branch of that name is attached but marked adopted, so
- * teardown never force-deletes someone's work; a name already on the remote
- * (or one the remote probe cannot rule out) falls back to `<prefix>-<task>`
- * rather than cutting a same-named branch that would collide on push and
- * pick up another person's PR.
+ * name is one people also create by hand, so an existing local branch of that
+ * name is attached but marked adopted, so teardown never force-deletes
+ * someone's work. A name already on the remote is the task's own branch from an
+ * earlier run (the name carries the task's key), so the worktree continues on
+ * it and its open PR. When the remote can't be checked, the name falls back to
+ * `<prefix>-<task>` with a visible warning rather than risk cutting a
+ * same-named branch that would collide on push.
  */
 async function chooseCreateBranch(
   config: ResolvedConfig,
@@ -248,25 +257,39 @@ async function chooseCreateBranch(
     return {
       branchName: generated,
       existsLocally: await localBranchExists(repoDir, generated, signal),
+      existsOnRemote: false,
       adoptedBranch: false,
     };
   }
   if (await localBranchExists(repoDir, resolvedBranchName, signal)) {
-    return { branchName: resolvedBranchName, existsLocally: true, adoptedBranch: true };
+    return {
+      branchName: resolvedBranchName,
+      existsLocally: true,
+      existsOnRemote: false,
+      adoptedBranch: true,
+    };
   }
   const onRemote = await remoteBranchExists(
     { repoDir, remote: config.git.remote, branch: resolvedBranchName },
     signal,
   );
-  if (onRemote === false) {
-    return { branchName: resolvedBranchName, existsLocally: false, adoptedBranch: false };
+  if (onRemote !== undefined) {
+    return {
+      branchName: resolvedBranchName,
+      existsLocally: false,
+      existsOnRemote: onRemote,
+      adoptedBranch: false,
+    };
   }
-  debug(
-    `${task}: task source branch ${resolvedBranchName} ${onRemote === true ? "already exists" : "may exist"} on ${config.git.remote}; using ${generated}.`,
+  log(
+    styleWarning(
+      `${task}: couldn't check ${config.git.remote} for ${resolvedBranchName}; using ${generated} instead.`,
+    ),
   );
   return {
     branchName: generated,
     existsLocally: await localBranchExists(repoDir, generated, signal),
+    existsOnRemote: false,
     adoptedBranch: false,
   };
 }
@@ -517,7 +540,32 @@ async function createWorktree(
     // best-effort, and operators sometimes remove the directory by hand.
     // Attaching the surviving branch reuses its work instead of crashing on
     // `git worktree add -b <existing branch>`.
-    if (choice.existsLocally) {
+    if (choice.existsOnRemote) {
+      assertReattachableBaseBranch({
+        task: spec.task,
+        requestedBaseBranch: spec.baseBranch,
+        recordedBaseBranch: spec.recordedBaseBranch,
+      });
+      const { remote } = config.git;
+      debug(
+        `Branch ${base.branchName} exists on ${remote}; continuing on it in worktree ${spec.repository}-${spec.task}...`,
+      );
+      await runLongGitCommand(["-C", base.repoDir, "fetch", remote, base.branchName], signal);
+      await runLongGitCommand(
+        [
+          "-C",
+          base.repoDir,
+          "worktree",
+          "add",
+          "--track",
+          "-b",
+          base.branchName,
+          base.hostWorktreeDir,
+          `${remote}/${base.branchName}`,
+        ],
+        signal,
+      );
+    } else if (choice.existsLocally) {
       assertReattachableBaseBranch({
         task: spec.task,
         requestedBaseBranch: spec.baseBranch,
@@ -1117,7 +1165,7 @@ async function predictedEntry(
   const { hostWorktreeDir } = basePaths(config, repository, task);
   const branchName = await resolveBranchName(
     config,
-    { task, sourceBranchName: options.sourceBranchName },
+    { repository, task, sourceBranchName: options.sourceBranchName },
     options.signal,
   );
   return { branchName, worktreeDir: hostWorktreeDir };

@@ -825,8 +825,9 @@ describe("create with git.useTaskSourceBranchName", () => {
     );
   });
 
-  it("falls back to the generated name when the source branch already exists on the remote", async () => {
-    mkdirSync(path.join(projectDir, "repo-a"));
+  it("continues on the source branch when it already exists on the remote", async () => {
+    const repoDir = path.join(projectDir, "repo-a");
+    mkdirSync(repoDir);
     runCommandMock.mockImplementation((_command, arguments_) => {
       if (hasArguments(arguments_, "ls-remote")) {
         return `abc123\trefs/heads/${sourceBranchName}\n`;
@@ -840,13 +841,53 @@ describe("create with git.useTaskSourceBranchName", () => {
       sourceBranchName,
     });
 
-    expect(worktreeAddBranch()).toBe("dev-team-1");
-    expect(actual.branchName).toBe("dev-team-1");
+    expect(runCommandMock).toHaveBeenCalledWith(
+      "git",
+      ["-C", repoDir, "fetch", "origin", sourceBranchName],
+      expect.anything(),
+    );
+    expect(runCommandMock).toHaveBeenCalledWith(
+      "git",
+      [
+        "-C",
+        repoDir,
+        "worktree",
+        "add",
+        "--track",
+        "-b",
+        sourceBranchName,
+        path.join(projectDir, "repo-a-team-1"),
+        `origin/${sourceBranchName}`,
+      ],
+      expect.anything(),
+    );
+    expect(actual.branchName).toBe(sourceBranchName);
     expect(actual.adoptedBranch).toBeUndefined();
   });
 
-  it("falls back to the generated name when the remote branch probe fails", async () => {
+  it("refuses to continue on a remote source branch when stacking on a different base", async () => {
     mkdirSync(path.join(projectDir, "repo-a"));
+    runCommandMock.mockImplementation((_command, arguments_) => {
+      if (hasArguments(arguments_, "ls-remote")) {
+        return `abc123\trefs/heads/${sourceBranchName}\n`;
+      }
+      return echoValidRefs(arguments_);
+    });
+
+    await expect(
+      create(optedInConfig(), {
+        repository: "repo-a",
+        task: "team-1",
+        sourceBranchName,
+        baseBranch: "dev-team-0",
+      }),
+    ).rejects.toThrow(/team-1/);
+    expect(worktreeAddBranch()).toBeUndefined();
+  });
+
+  it("falls back to the generated name and warns when the remote branch probe fails", async () => {
+    mkdirSync(path.join(projectDir, "repo-a"));
+    const consoleLog = vi.spyOn(console, "log").mockReturnValue(undefined);
     runCommandMock.mockImplementation((_command, arguments_) => {
       if (hasArguments(arguments_, "ls-remote")) {
         throw new Error("fatal: could not read from remote repository");
@@ -861,6 +902,10 @@ describe("create with git.useTaskSourceBranchName", () => {
     });
 
     expect(actual.branchName).toBe("dev-team-1");
+    expect(consoleLog).toHaveBeenCalledWith(
+      expect.stringMatching(/couldn't check origin for alice\/team-1-fix-login.*dev-team-1/),
+    );
+    consoleLog.mockRestore();
   });
 
   it("rethrows when the remote branch probe is aborted", async () => {
@@ -881,6 +926,49 @@ describe("create with git.useTaskSourceBranchName", () => {
         controller.signal,
       ),
     ).rejects.toThrow("aborted");
+  });
+
+  function provisionedConfig(): ResolvedConfig {
+    return makeConfig({
+      projectDir,
+      git: { remote: "origin", defaultBranch: "main", useTaskSourceBranchName: true },
+      knownRepositories: ["billing"],
+      repositories: [
+        {
+          name: "billing",
+          provision: { create: "graft new ${branch}", remove: "graft rm ${branch} -f" },
+        },
+      ],
+    });
+  }
+
+  it("keeps the generated name for provision repositories", async () => {
+    userInfoMock.mockReturnValue(makeUserInfo("paul"));
+    runCommandMock.mockImplementation((_command, arguments_) => echoValidRefs(arguments_));
+
+    const actual = await create(provisionedConfig(), {
+      repository: "billing",
+      task: "team-220",
+      sourceBranchName,
+    });
+
+    expect(actual.branchName).toBe("paul-team-220");
+    expect(runCommandMock).toHaveBeenCalledWith(
+      "sh",
+      ["-c", "graft new 'paul-team-220'"],
+      expect.anything(),
+    );
+  });
+
+  it("predicts the generated name for provision repositories", async () => {
+    userInfoMock.mockReturnValue(makeUserInfo("paul"));
+    runCommandMock.mockImplementation((_command, arguments_) => echoValidRefs(arguments_));
+
+    const actual = await worktrees.predictedEntry(provisionedConfig(), "billing", "team-220", {
+      sourceBranchName,
+    });
+
+    expect(actual.branchName).toBe("paul-team-220");
   });
 
   it("predicts the source branch name for a task that has not been created yet", async () => {
