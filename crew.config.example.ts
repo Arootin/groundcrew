@@ -1,4 +1,4 @@
-import type { Config } from "@clipboard-health/groundcrew";
+import type { Config } from "@arootin/groundcrew";
 // import { readFileSync } from "node:fs";
 
 export default {

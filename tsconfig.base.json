@@ -9,7 +9,7 @@
     "moduleResolution": "nodenext",
     "noEmitOnError": true,
     "paths": {
-      "@clipboard-health/groundcrew": ["./src/index.ts"]
+      "@arootin/groundcrew": ["./src/index.ts"]
     }
   }
 }

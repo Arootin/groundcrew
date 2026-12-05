@@ -87,7 +87,7 @@ function readPackageVersion(): string {
 
 function makeFakeUpgradeOptions(): UpgradeCliOptions {
   return {
-    packageName: "@clipboard-health/groundcrew",
+    packageName: "@arootin/groundcrew",
     resolveInstall: async () => ({
       installKind: "global",
       installPath: "/install",
@@ -528,7 +528,7 @@ describe(run, () => {
     await run(["upgrade", "3.2.0"]);
 
     const call = createDefaultUpgradeCliOptionsMock.mock.calls[0]?.[0];
-    expect(call?.packageName).toBe("@clipboard-health/groundcrew");
+    expect(call?.packageName).toBe("@arootin/groundcrew");
     expect(call?.cliMetaUrl).toMatch(/cli\.ts$/);
     expect(upgradeCliMock).toHaveBeenCalledWith(["3.2.0"], expect.any(Function));
   });

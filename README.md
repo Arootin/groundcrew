@@ -7,15 +7,18 @@
 </p>
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/@clipboard-health/groundcrew"><img alt="npm" src="https://img.shields.io/npm/v/@clipboard-health/groundcrew?style=flat-square&label=npm&color=F7C600&labelColor=111111"></a>
-  <a href="https://www.npmjs.com/package/@clipboard-health/groundcrew"><img alt="downloads" src="https://img.shields.io/npm/dw/@clipboard-health/groundcrew?style=flat-square&label=downloads&color=111111&labelColor=111111"></a>
-  <a href="https://github.com/ClipboardHealth/groundcrew/actions/workflows/ci.yml"><img alt="ci" src="https://img.shields.io/github/actions/workflow/status/ClipboardHealth/groundcrew/ci.yml?style=flat-square&label=ci&color=77d94e&labelColor=111111"></a>
-  <a href="./LICENSE"><img alt="license" src="https://img.shields.io/npm/l/@clipboard-health/groundcrew?style=flat-square&label=license&color=111111&labelColor=111111"></a>
+  <a href="https://www.npmjs.com/package/@arootin/groundcrew"><img alt="npm" src="https://img.shields.io/npm/v/@arootin/groundcrew?style=flat-square&label=npm&color=F7C600&labelColor=111111"></a>
+  <a href="https://www.npmjs.com/package/@arootin/groundcrew"><img alt="downloads" src="https://img.shields.io/npm/dw/@arootin/groundcrew?style=flat-square&label=downloads&color=111111&labelColor=111111"></a>
+  <a href="https://github.com/Arootin/groundcrew/actions/workflows/ci.yml"><img alt="ci" src="https://img.shields.io/github/actions/workflow/status/Arootin/groundcrew/ci.yml?style=flat-square&label=ci&color=77d94e&labelColor=111111"></a>
+  <a href="./LICENSE"><img alt="license" src="https://img.shields.io/npm/l/@arootin/groundcrew?style=flat-square&label=license&color=111111&labelColor=111111"></a>
 </p>
 
 <p align="center">
   <a href="./static/demo.tape"><img alt="Groundcrew dispatching tasks into tmux panes with coding agents running in parallel" src="./static/demo.gif" width="800"></a>
 </p>
+
+> [!NOTE]
+> This is a personal fork of [`@clipboard-health/groundcrew`](https://github.com/ClipboardHealth/groundcrew), published as `@arootin/groundcrew`. It is not maintained or endorsed by Clipboard Health. File issues for this fork at [Arootin/groundcrew](https://github.com/Arootin/groundcrew/issues).
 
 Groundcrew watches assigned tasks, creates isolated worktrees, launches agent CLIs in dedicated terminals, and leaves each task's work on its own PR-ready branch. For the backstory, read _[Tickets to pull requests while you sleep](https://www.clipboardworks.com/resources/blog/tickets-to-pull-requests-while-you-sleep)_.
 
@@ -42,7 +45,7 @@ Groundcrew watches assigned tasks, creates isolated worktrees, launches agent CL
 
 ```bash
 # 1. Install groundcrew.
-npm install -g @clipboard-health/groundcrew@latest
+npm install -g @arootin/groundcrew@latest
 
 # 2. Scaffold a global config. Agents are sandboxed by default
 #    (Safehouse/Docker Sandboxes); add --runner none to run unsandboxed on the host.
@@ -179,7 +182,7 @@ as "the agent stopped working" when it did not.
 Workspace settings and at least one enabled agent are required; everything else has a default.
 
 ```ts
-import type { Config } from "@clipboard-health/groundcrew";
+import type { Config } from "@arootin/groundcrew";
 
 export default {
   workspace: {
