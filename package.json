@@ -62,8 +62,7 @@
     "lint": "oxlint --config config/oxlint.config.ts --deny-warnings",
     "markdown:lint": "markdownlint-cli2 --config config/markdownlint-cli2.jsonc",
     "prepack": "node --run build",
-    "prepare": "husky && node --run sync-ai-rules",
-    "sync-ai-rules": "npm exec --yes --package=@clipboard-health/engineering-practices@latest -- engineering-practices-sync common || true",
+    "prepare": "husky",
     "syncpack:lint": "syncpack lint --config config/syncpack.config.ts",
     "test": "vitest run --coverage",
     "verify": "node scripts/verifyAll.mts"
