@@ -1,6 +1,0 @@
-daysUntilStale: 3
-daysUntilClose: 2
-# Issues with these labels are never considered stale
-exemptLabels:
-  - pinned
-  - security
