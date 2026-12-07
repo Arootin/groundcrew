@@ -94,6 +94,22 @@ export interface Issue {
   worktreePreparation?: WorktreePreparation;
   /** Undefined means stacking is allowed; `"opted-out"` means the `groundcrew-no-stack` label is present. */
   stacking?: StackingPreference;
+  /**
+   * Git branch name the source suggests for this task (e.g.
+   * `alice/eng-220-fix-login`). Used for the worktree branch
+   * only when `git.useTaskSourceBranchName` is on and the name is a valid
+   * branch ref. Undefined when the source has none.
+   */
+  branchName?: string;
+}
+
+/**
+ * Normalizes a source's suggested branch name: trims it, and treats an empty,
+ * blank, or null value as absent so callers fall back to the generated name.
+ */
+export function nonBlankBranchName(value: string | null | undefined): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed === undefined || trimmed.length === 0 ? undefined : trimmed;
 }
 
 export type Task = Issue;

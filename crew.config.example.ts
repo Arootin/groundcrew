@@ -1,4 +1,4 @@
-import type { Config } from "@clipboard-health/groundcrew";
+import type { Config } from "@arootin/groundcrew";
 // import { readFileSync } from "node:fs";
 
 export default {
@@ -157,6 +157,11 @@ export default {
   // restart before it picks this up. Opt an individual task out with the
   // `groundcrew-no-stack` Linear label.
   // git: { stacking: true },
+  //
+  // Name each task's worktree branch after the branch its task source suggests
+  // (e.g. "alice/eng-123-fix-login") instead of `<branchPrefix>-<task>`.
+  // Off by default. Tasks without a valid suggested name keep the generated one.
+  // git: { useTaskSourceBranchName: true },
   //
   // orchestrator: {
   //   maximumInProgress: 4,

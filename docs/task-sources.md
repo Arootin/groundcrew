@@ -69,6 +69,7 @@ declared paths. The `sdx` runner does not mount these host paths.
     "updatedAt": "2026-05-22T15:00:00Z",
     "blockers": [{ "id": "JIRA-122", "title": "Schema migration", "status": "done" }],
     "hasMoreBlockers": false,
+    "branchName": "alice/jira-123-add-retry-logic",
     "worktreePreparation": "skip",
     "sourceRef": { "nativeId": "10042" }
   }
@@ -80,6 +81,10 @@ Allowed `status` values are `todo`, `in-progress`, `in-review`, `done`, and `oth
 its worktree without running any configured `prepareWorktree` or
 `unsandboxedHooks.prepareWorktree` command; omission preserves the default
 preparation behavior.
+`branchName` is optional: the git branch your tracker suggests for the task.
+groundcrew uses it for the worktree branch only when
+`git.useTaskSourceBranchName` is on; a missing or blank value keeps the
+generated `<branchPrefix>-<task>` name.
 
 ## Todo.txt
 

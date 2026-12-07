@@ -84,6 +84,20 @@ async function resolveCheckedOutBranch(dir: string): Promise<string | undefined>
   }
 }
 
+interface RecordedBranchNameInput {
+  config: ResolvedConfig;
+  entry: RunStateMatchEntry;
+}
+
+/**
+ * The branch run state recorded for this worktree, or undefined when no run
+ * state matches it. Run state is the source of truth for branches that don't
+ * follow `<prefix>-<task>` (adopted PR branches, task-source branch names).
+ */
+export function recordedBranchName(input: RecordedBranchNameInput): string | undefined {
+  return readMatchingRunState(input)?.branchName;
+}
+
 interface HasAdoptedBranchInput {
   config: ResolvedConfig;
   entry: Pick<WorktreeEntry, "repository" | "task" | "dir" | "adoptedBranch">;

@@ -75,6 +75,42 @@ describe("shell issue schema", () => {
     expect(shellIssueSchema.parse(input).worktreePreparation).toBe("skip");
   });
 
+  it("keeps a suggested branch name instead of stripping it", () => {
+    const input = {
+      id: "x",
+      title: "t",
+      description: "",
+      status: "todo",
+      repository: "org/repo",
+      agent: "claude",
+      assignee: "u",
+      updatedAt: "2026-01-01T00:00:00Z",
+      blockers: [],
+      branchName: "alice/x-fix-login",
+      sourceRef: null,
+    };
+
+    expect(shellIssueSchema.parse(input).branchName).toBe("alice/x-fix-login");
+  });
+
+  it("rejects a non-string branch name", () => {
+    const input = {
+      id: "x",
+      title: "t",
+      description: "",
+      status: "todo",
+      repository: "org/repo",
+      agent: "claude",
+      assignee: "u",
+      updatedAt: "2026-01-01T00:00:00Z",
+      blockers: [],
+      branchName: 42,
+      sourceRef: null,
+    };
+
+    expect(() => shellIssueSchema.parse(input)).toThrow(/branchName/);
+  });
+
   it("rejects an explicit run worktree preparation policy", () => {
     const input = {
       id: "x",

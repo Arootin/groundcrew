@@ -1,7 +1,7 @@
 {
-  "name": "@clipboard-health/groundcrew",
-  "version": "4.53.6",
-  "description": "Linear-driven orchestrator that launches AI coding agents in git worktrees, with workspace lifecycle and usage tracking.",
+  "name": "@arootin/groundcrew",
+  "version": "4.54.0",
+  "description": "Fork of @clipboard-health/groundcrew: Linear-driven orchestrator that launches AI coding agents in git worktrees, with workspace lifecycle and usage tracking. Adds a Rex workspace backend.",
   "keywords": [
     "agent",
     "ai",
@@ -11,15 +11,15 @@
     "orchestrator",
     "worktree"
   ],
-  "bugs": "https://github.com/ClipboardHealth/groundcrew/issues",
+  "bugs": "https://github.com/Arootin/groundcrew/issues",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ClipboardHealth/groundcrew.git"
+    "url": "git+https://github.com/Arootin/groundcrew.git"
   },
   "bin": {
-    "crew": "./bin/run.js",
-    "crew-clearance-ensure": "./bin/crewClearanceEnsure.js"
+    "crew": "bin/run.js",
+    "crew-clearance-ensure": "bin/crewClearanceEnsure.js"
   },
   "files": [
     "README.md",
