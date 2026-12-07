@@ -47,7 +47,7 @@ export function resolveSafehouseClearancePath(baseUrl: string = import.meta.url)
     );
   } catch (error) {
     throw new Error(
-      "@clipboard-health/clearance is required by @clipboard-health/groundcrew but could not be resolved. " +
+      "@clipboard-health/clearance is required by @arootin/groundcrew but could not be resolved. " +
         "Install it alongside groundcrew (for example: 'npm install -g @clipboard-health/clearance').",
       { cause: error },
     );

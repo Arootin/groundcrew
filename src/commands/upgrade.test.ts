@@ -46,7 +46,7 @@ const whichMock = vi.mocked(which);
 const runNpmInstallGlobalMock = vi.mocked(runNpmInstallGlobal);
 const createDefaultNpmSpawnerMock = vi.mocked(createDefaultNpmSpawner);
 
-const PACKAGE_NAME = "@clipboard-health/groundcrew";
+const PACKAGE_NAME = "@arootin/groundcrew";
 
 type RunInstallFn = UpgradeCliOptions["runInstall"];
 type ResolveInstallFn = UpgradeCliOptions["resolveInstall"];
@@ -62,7 +62,7 @@ function makeOptions(overrides: MakeOptionsOverrides = {}): UpgradeCliOptions {
     resolveInstall ??
     vi.fn<ResolveInstallFn>().mockResolvedValue({
       installKind: installKind ?? "global",
-      installPath: installPath ?? "/usr/local/lib/node_modules/@clipboard-health/groundcrew",
+      installPath: installPath ?? "/usr/local/lib/node_modules/@arootin/groundcrew",
       npmBin: Object.hasOwn(overrides, "npmBin") ? npmBin : "/usr/local/bin/npm",
     });
   return {
