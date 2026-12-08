@@ -24,3 +24,19 @@ Regenerate the Slack bot avatar (also used as the emoji upload; Slack scales it 
 sed 's/width="120" height="120"/width="512" height="512"/' static/groundcrew-mark.svg > /tmp/mark512.svg
 sips -s format png /tmp/mark512.svg --out static/groundcrew-avatar.png
 ```
+
+## Releasing
+
+Releases publish from CI through npm trusted publishing; nobody publishes from a laptop.
+
+1. Open a PR that bumps the version (`npm version <major|minor|patch> --no-git-tag-version`). After an upstream merge, also update the upstream base in the README's fork note.
+2. Merge it to `main`.
+3. Tag the merge commit and push the tag:
+
+   ```bash
+   git switch main && git pull
+   git tag "v$(node -p 'require("./package.json").version')"
+   git push origin --tags
+   ```
+
+The `Release` workflow (`.github/workflows/release.yml`) refuses a tag that does not match `package.json` or is not on `main`, runs `verify`, then runs `npm publish --provenance`.
