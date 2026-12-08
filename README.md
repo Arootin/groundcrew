@@ -18,7 +18,7 @@
 </p>
 
 > [!NOTE]
-> This is a personal fork of [`@clipboard-health/groundcrew`](https://github.com/ClipboardHealth/groundcrew), published as `@arootin/groundcrew`. It is not maintained or endorsed by Clipboard Health. File issues for this fork at [Arootin/groundcrew](https://github.com/Arootin/groundcrew/issues).
+> This is a personal fork of [`@clipboard-health/groundcrew`](https://github.com/ClipboardHealth/groundcrew), published as `@arootin/groundcrew`. Fork versions are numbered independently; `1.0.0` is based on upstream `4.53.6`. It is not maintained or endorsed by Clipboard Health. File issues for this fork at [Arootin/groundcrew](https://github.com/Arootin/groundcrew/issues).
 
 Groundcrew watches assigned tasks, creates isolated worktrees, launches agent CLIs in dedicated terminals, and leaves each task's work on its own PR-ready branch. For the backstory, read _[Tickets to pull requests while you sleep](https://www.clipboardworks.com/resources/blog/tickets-to-pull-requests-while-you-sleep)_.
 
