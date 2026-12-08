@@ -4,7 +4,7 @@ description: |
 
   - Validates repo configuration;
   - Installs Node.js and npm from mise.toml with mise;
-  - Aligns npm version with engines.npm;
+  - Aligns npm version with devEngines.packageManager;
   - Caches ~/.npm (download cache);
   - Runs `npm ci` for deterministic installs.
 
@@ -49,35 +49,41 @@ runs:
       env:
         MISE_USE_VERSIONS_HOST: "false"
 
-    - name: Validate engines field
+    - name: Validate devEngines field
       shell: bash
       run: |
         set -euo pipefail
 
-        engines_node="$(node -p "const fs=require('fs'); const pkg=JSON.parse(fs.readFileSync('package.json','utf8')); typeof pkg.engines?.node === 'string' ? pkg.engines.node : ''")"
-        engines_npm="$(node -p "const fs=require('fs'); const pkg=JSON.parse(fs.readFileSync('package.json','utf8')); typeof pkg.engines?.npm === 'string' ? pkg.engines.npm : ''")"
+        dev_node="$(node -p "const fs=require('fs'); const pkg=JSON.parse(fs.readFileSync('package.json','utf8')); typeof pkg.devEngines?.runtime?.version === 'string' ? pkg.devEngines.runtime.version : ''")"
+        dev_npm="$(node -p "const fs=require('fs'); const pkg=JSON.parse(fs.readFileSync('package.json','utf8')); typeof pkg.devEngines?.packageManager?.version === 'string' ? pkg.devEngines.packageManager.version : ''")"
+        mise_node="$(sed -n 's/^node = \"\(.*\)\"$/\1/p' mise.toml)"
 
-        if [ -z "$engines_node" ]; then
-          echo "Expected package.json to contain engines.node, but none was found." >&2
+        if [ -z "$dev_node" ]; then
+          echo "Expected package.json to contain devEngines.runtime.version, but none was found." >&2
           exit 1
         fi
 
-        if ! [[ "$engines_node" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-          echo "engines.node must be an exact version (e.g., '24.12.0'), not a range: $engines_node" >&2
+        if ! [[ "$dev_node" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "devEngines.runtime.version must be an exact version (e.g., '24.12.0'), not a range: $dev_node" >&2
           exit 1
         fi
 
-        if [ -z "$engines_npm" ]; then
-          echo "Expected package.json to contain engines.npm, but none was found." >&2
+        if [ "$dev_node" != "$mise_node" ]; then
+          echo "devEngines.runtime.version ($dev_node) must match node in mise.toml ($mise_node)." >&2
           exit 1
         fi
 
-        if ! [[ "$engines_npm" =~ ^(~)?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-          echo "engines.npm must be an exact version or a patch range (e.g., '11.6.2' or '~11.11.0'): $engines_npm" >&2
+        if [ -z "$dev_npm" ]; then
+          echo "Expected package.json to contain devEngines.packageManager.version, but none was found." >&2
           exit 1
         fi
 
-    - name: Align npm version with engines.npm
+        if ! [[ "$dev_npm" =~ ^(~)?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "devEngines.packageManager.version must be an exact version or a patch range (e.g., '11.6.2' or '~11.11.0'): $dev_npm" >&2
+          exit 1
+        fi
+
+    - name: Align npm version with devEngines.packageManager
       shell: bash
       run: |
         set -euo pipefail
@@ -113,18 +119,18 @@ runs:
           return 1
         }
 
-        engines_npm="$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).engines.npm")"
+        engines_npm="$(node -p "JSON.parse(require('fs').readFileSync('package.json','utf8')).devEngines.packageManager.version")"
         current_npm="$(npm --version)"
 
         if ! npm_satisfies_spec "$current_npm" "$engines_npm"; then
-          echo "npm $current_npm does not satisfy engines.npm $engines_npm, installing..."
+          echo "npm $current_npm does not satisfy devEngines.packageManager $engines_npm, installing..."
           npm install -g "npm@$engines_npm"
         fi
 
         current_npm="$(npm --version)"
 
         if ! npm_satisfies_spec "$current_npm" "$engines_npm"; then
-          echo "npm $current_npm still does not satisfy engines.npm $engines_npm after installation." >&2
+          echo "npm $current_npm still does not satisfy devEngines.packageManager $engines_npm after installation." >&2
           exit 1
         fi
 

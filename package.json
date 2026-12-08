@@ -1,6 +1,6 @@
 {
   "name": "@arootin/groundcrew",
-  "version": "4.54.0",
+  "version": "1.0.0",
   "description": "Fork of @clipboard-health/groundcrew: Linear-driven orchestrator that launches AI coding agents in git worktrees, with workspace lifecycle and usage tracking. Adds a Rex workspace backend.",
   "keywords": [
     "agent",
@@ -28,6 +28,9 @@
     "crew.config.example.ts",
     "dist",
     "docs",
+    "!docs/adr",
+    "!docs/spec",
+    "!docs/superpowers",
     "static",
     "task-sources"
   ],
@@ -95,8 +98,19 @@
     "vite": "8.4.0",
     "vitest": "5.1.2"
   },
+  "devEngines": {
+    "packageManager": {
+      "name": "npm",
+      "version": "~11.21.3",
+      "onFail": "error"
+    },
+    "runtime": {
+      "name": "node",
+      "version": "24.23.0",
+      "onFail": "error"
+    }
+  },
   "engines": {
-    "node": "24.23.0",
-    "npm": "~11.21.3"
+    "node": ">=24"
   }
 }
