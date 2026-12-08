@@ -1,6 +1,6 @@
 {
   "name": "@arootin/groundcrew",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Fork of @clipboard-health/groundcrew: Linear-driven orchestrator that launches AI coding agents in git worktrees, with workspace lifecycle and usage tracking. Adds a Rex workspace backend.",
   "keywords": [
     "agent",
